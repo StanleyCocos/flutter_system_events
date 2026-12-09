@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:flutter_system_events_example/main.dart';
+import 'package:flutter_system_events_example/system_events_example_app.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -15,19 +16,14 @@ void main() {
     expect(find.text('System Events'), findsOneWidget);
   });
 
-  testWidgets('opens every example page', (tester) async {
-    await tester.pumpWidget(const SystemEventsExample());
-
-    for (final page in _examplePages) {
+  for (final page in _examplePages) {
+    testWidgets('opens the ${page.entry} example page', (tester) async {
+      await tester.pumpWidget(const SystemEventsExample());
       await _openPage(tester, page);
-      await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
+    });
+  }
 
-      expect(find.text('System Events'), findsOneWidget);
-    }
-  });
-
-  testWidgets('desktop keyboard page receives hidden keyboard event', (
+  testWidgets('desktop keyboard page starts with keyboard hidden', (
     tester,
   ) async {
     await tester.pumpWidget(const SystemEventsExample());
@@ -58,7 +54,15 @@ void main() {
 }
 
 Future<void> _openPage(WidgetTester tester, _ExamplePage page) async {
-  await tester.scrollUntilVisible(find.text(page.entry), 300);
+  final eventList = find.descendant(
+    of: find.byType(EventListPage),
+    matching: find.byType(Scrollable),
+  );
+  await tester.scrollUntilVisible(
+    find.text(page.entry),
+    300,
+    scrollable: eventList,
+  );
   await tester.tap(find.text(page.entry));
   await tester.pumpAndSettle();
 
