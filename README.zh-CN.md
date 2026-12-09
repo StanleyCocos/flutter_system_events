@@ -231,6 +231,8 @@ Android 根据 display rotation 推导方向，并在配置变化时触发。iOS
 
 `TimeEvent`
 
+Web 在页面可见时每 30 秒检查本地日期和时区，在页面重新获得焦点、恢复可见或触发 `pageshow` 时也会检查。支持 `dateChanged` 和 `timezoneChanged`，页面隐藏或挂起可能延迟上报。同一天、同一时区内的手动调时无法可靠检测。
+
 Linux 使用[内核 `CLOCK_REALTIME` 定时器](https://man7.org/linux/man-pages/man2/timerfd_create.2.html) 发现系统时钟跳变和本地午夜，并监听 `/etc/localtime` 的变更来检测系统时区变化。渐进式时钟校正不会触发时钟跳变事件。
 
 Windows 通过 `WM_TIMECHANGE` 上报时钟变动。收到相关窗口消息时或监听期间每分钟检查一次系统时区和本地日期，只有发现变化才会发送事件。参见 [`WM_TIMECHANGE`](https://learn.microsoft.com/en-us/windows/win32/sysinfo/wm-timechange)。
@@ -302,7 +304,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `MemoryEvent` | 支持 | 支持 | 支持 | 支持 | GLib 2.64+ | 努力实现中 |
 | `BatteryEvent` | 支持 | 支持 | 支持 | 支持 | UPower | 取决于浏览器 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | GTK 3.22+ | 取决于浏览器 |
-| `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 努力实现中 |
+| `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 部分支持 |
 | `ScreenEvent` | 支持 | 部分支持 | 部分支持 | 部分支持 | 努力实现中 | 努力实现中 |
 | `ScreenshotEvent` | Android 14+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `ThermalEvent` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |

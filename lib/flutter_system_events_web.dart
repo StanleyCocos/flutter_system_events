@@ -20,6 +20,7 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   double? _viewportHeight;
   var _listenerGeneration = 0;
   void Function()? _stopBattery;
+  Timer? _timeTimer;
 
   static void registerWith(Registrar registrar) {
     FlutterSystemEventsPlatform.instance = FlutterSystemEventsWeb();
@@ -80,6 +81,7 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
     if (config.battery != null) {
       unawaited(_observeBattery(generation));
     }
+    if (config.time != null) _observeTime();
   }
 
   @override
@@ -89,6 +91,8 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
     _subscriptions.clear();
     _stopBattery?.call();
     _stopBattery = null;
+    _timeTimer?.cancel();
+    _timeTimer = null;
     _keyboardVisible = false;
     _lastNetworkSnapshot = null;
     _viewportHeight = null;
@@ -244,6 +248,55 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
       state: state,
     );
   }
+
+  void _observeTime() {
+    final canReadTimeZone =
+        _intl?['DateTimeFormat']?.typeofEquals('function') == true;
+    var previousDate = _localDate();
+    var previousZone = canReadTimeZone ? _timeZone() : null;
+
+    void check() {
+      if (html.document.hidden == true) return;
+      final date = _localDate();
+      final zone = canReadTimeZone ? _timeZone() : null;
+      if (date != previousDate) {
+        _controller.add(const TimeEvent(reason: TimeChangeReason.dateChanged));
+      }
+      if (zone != null && previousZone != null && zone != previousZone) {
+        _controller.add(
+          const TimeEvent(reason: TimeChangeReason.timezoneChanged),
+        );
+      }
+      previousDate = date;
+      previousZone = zone;
+    }
+
+    _timeTimer = Timer.periodic(const Duration(seconds: 30), (_) => check());
+    _subscriptions
+      ..add(html.document.onVisibilityChange.listen((_) => check()))
+      ..add(html.window.onFocus.listen((_) => check()))
+      ..add(html.window.onPageShow.listen((_) => check()));
+  }
+
+  (int, int, int) _localDate() {
+    final now = DateTime.now();
+    return (now.year, now.month, now.day);
+  }
+
+  String? _timeZone() => _DateTimeFormat().resolvedOptions().timeZone;
+}
+
+@JS('Intl')
+external JSObject? get _intl;
+
+@JS('Intl.DateTimeFormat')
+extension type _DateTimeFormat._(JSObject _) {
+  external _DateTimeFormat();
+  external _DateTimeFormatOptions resolvedOptions();
+}
+
+extension type _DateTimeFormatOptions(JSObject _) {
+  external String? get timeZone;
 }
 
 @JS('isSecureContext')

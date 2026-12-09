@@ -20,6 +20,15 @@ external JSObject get _screen;
 @JS('screen.orientation')
 external JSObject get _screenOrientation;
 
+@JS('document')
+external JSObject get _document;
+
+@JS('Date')
+external JSObject get _date;
+
+@JS('Intl.DateTimeFormat.prototype')
+external JSObject get _dateTimeFormatPrototype;
+
 @JS('Object.getOwnPropertyDescriptor')
 external JSObject? _getOwnPropertyDescriptor(JSObject target, String property);
 
@@ -267,6 +276,68 @@ void main() {
       ..dispatchEvent(_BrowserEvent('levelchange'));
     await Future<void>.delayed(Duration.zero);
     expect(events, isEmpty);
+  });
+
+  test('time observes local date and timezone changes', () async {
+    final platform = FlutterSystemEventsWeb();
+    final events = <SystemEvent>[];
+    addTearDown(platform.dispose);
+    addTearDown(platform.events.listen(events.add).cancel);
+    var day = DateTime(2026, 4, 5, 12).millisecondsSinceEpoch;
+    var zone = 'Etc/GMT-8';
+    _overrideJsValue(_date, 'now')((() => day.toJS).toJS);
+    _overrideJsValue(_dateTimeFormatPrototype, 'resolvedOptions')(
+      (() => JSObject()..setProperty('timeZone'.toJS, zone.toJS)).toJS,
+    );
+    final setHidden = _overrideBrowserProperty(_document, 'hidden');
+    setHidden(false);
+    void Function(Timer)? poll;
+    final timer = Timer(const Duration(days: 1), () {});
+    addTearDown(timer.cancel);
+
+    await runZoned(
+      () => platform.initialize(
+        config: const SystemEventsConfig(time: TimeConfig()),
+      ),
+      zoneSpecification: ZoneSpecification(
+        createPeriodicTimer: (_, _, _, _, callback) {
+          poll = callback;
+          return timer;
+        },
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(events, isEmpty);
+
+    day = DateTime(2026, 4, 6, 12).millisecondsSinceEpoch;
+    expect(poll, isNotNull);
+    poll!(timer);
+    await Future<void>.delayed(Duration.zero);
+    expect(events.whereType<TimeEvent>().map((event) => event.reason), [
+      TimeChangeReason.dateChanged,
+    ]);
+
+    setHidden(true);
+    zone = 'Asia/Shanghai';
+    poll!(timer);
+    await Future<void>.delayed(Duration.zero);
+    expect(events, hasLength(1));
+
+    setHidden(false);
+    html.document.dispatchEvent(html.Event('visibilitychange'));
+    html.window.dispatchEvent(html.Event('focus'));
+    await Future<void>.delayed(Duration.zero);
+    expect(events.whereType<TimeEvent>().map((event) => event.reason), [
+      TimeChangeReason.dateChanged,
+      TimeChangeReason.timezoneChanged,
+    ]);
+
+    await platform.initialize(config: const SystemEventsConfig());
+    expect(timer.isActive, isFalse);
+    day = DateTime(2026, 4, 7, 12).millisecondsSinceEpoch;
+    html.window.dispatchEvent(html.Event('focus'));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, hasLength(2));
   });
 
   test('initialization can replace and dispose browser listeners', () async {

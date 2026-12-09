@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Web local date and time-zone change events.
 - Added Linux battery events and `SystemEvents.currentBattery()` through UPower.
 - Added Windows docked touch keyboard events.
 - Added Linux clock, time zone, and local date events.

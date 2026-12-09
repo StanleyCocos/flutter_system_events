@@ -310,6 +310,12 @@ macOS
 
 `TimeEvent`
 
+Web checks the local date and time zone every 30 seconds while the page is
+visible and rechecks on focus, visibility restoration, or `pageshow`. It emits
+`dateChanged` and `timezoneChanged`, with delays possible while a tab is hidden
+or suspended. This cannot reliably detect a manual clock change within the same
+local date and time zone.
+
 Linux uses the kernel [`CLOCK_REALTIME` timer](https://man7.org/linux/man-pages/man2/timerfd_create.2.html)
 to observe clock jumps and local midnight. It watches `/etc/localtime` for
 changes to the system time zone. Gradual clock corrections do not emit a
@@ -415,7 +421,7 @@ Apple
 | `MemoryEvent` | Yes | Yes | Yes | Yes | GLib 2.64+ | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
-| `TimeEvent` | Yes | Yes | Yes | Yes | Yes | In progress |
+| `TimeEvent` | Yes | Yes | Yes | Yes | Yes | Partial |
 | `ScreenEvent` | Yes | Partial | Partial | Partial | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |
