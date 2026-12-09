@@ -12,3 +12,6 @@ const gchar *flutter_system_events_linux_window_state(gboolean mapped,
 FlValue *flutter_system_events_linux_memory_payload(
     GMemoryMonitorWarningLevel level);
 #endif
+
+const gchar *flutter_system_events_linux_monitor_orientation(gint width,
+                                                             gint height);

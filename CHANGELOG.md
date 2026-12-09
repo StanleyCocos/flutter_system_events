@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Linux display orientation events and `SystemEvents.currentOrientation()`.
 - Added Windows low-memory events.
 - Added Windows battery events and `SystemEvents.currentBattery()`.
 - Added macOS display sleep and wake events.

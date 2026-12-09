@@ -71,11 +71,36 @@ TEST(FlutterSystemEventsPlugin, PreservesMemoryPressureSeverityAndLevel) {
 }
 #endif
 
+TEST(FlutterSystemEventsPlugin, ReportsMonitorAspectAsOrientation) {
+  EXPECT_STREQ(flutter_system_events_linux_monitor_orientation(1080, 1920),
+               "portraitUp");
+  EXPECT_STREQ(flutter_system_events_linux_monitor_orientation(1920, 1080),
+               "landscapeLeft");
+  EXPECT_STREQ(flutter_system_events_linux_monitor_orientation(1080, 1080),
+               "unknown");
+  EXPECT_STREQ(flutter_system_events_linux_monitor_orientation(0, 0),
+               "unknown");
+}
+
+TEST(FlutterSystemEventsPlugin, ReadsOrientationWithoutInitializing) {
+  g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
+  g_autoptr(FlMethodResponse) response =
+      flutter_system_events_plugin_create_response(plugin, "currentOrientation",
+                                                   nullptr);
+  ASSERT_TRUE(FL_IS_METHOD_SUCCESS_RESPONSE(response));
+  FlValue *payload = fl_method_success_response_get_result(
+      FL_METHOD_SUCCESS_RESPONSE(response));
+  EXPECT_STREQ(fl_value_get_string(fl_value_lookup_string(payload, "type")),
+               "orientation");
+  EXPECT_STREQ(
+      fl_value_get_string(fl_value_lookup_string(payload, "orientation")),
+      "unknown");
+}
+
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {
   g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
-  for (const char *method :
-       {"currentBattery", "currentOrientation", "currentScreenBrightness",
-        "currentThermal", "unknown"}) {
+  for (const char *method : {"currentBattery", "currentScreenBrightness",
+                             "currentThermal", "unknown"}) {
     g_autoptr(FlMethodResponse) response =
         flutter_system_events_plugin_create_response(plugin, method, nullptr);
     EXPECT_TRUE(FL_IS_METHOD_NOT_IMPLEMENTED_RESPONSE(response)) << method;

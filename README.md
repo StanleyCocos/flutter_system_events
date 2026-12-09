@@ -260,6 +260,11 @@ macOS
 
 `OrientationEvent`
 
+Linux uses GDK monitor geometry on GTK 3.22 or later. It reports the window’s
+monitor, or the primary or first available monitor as a fallback. Wider and
+taller displays map to `landscapeLeft` and `portraitUp`; square displays and
+headless sessions report `unknown`. Geometry does not expose rotation direction.
+
 Web uses the [Screen Orientation API](https://developer.mozilla.org/en-US/docs/Web/API/Screen/orientation)
 where available. Primary and secondary landscape types map to `landscapeLeft`
 and `landscapeRight` by convention. These values follow the browser’s screen
@@ -371,7 +376,7 @@ Apple
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `currentBattery()` | Yes | Yes | Yes | Yes | No | No |
-| `currentOrientation()` | Yes | Yes | Yes | Yes | No | Browser-dependent |
+| `currentOrientation()` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
 
@@ -384,7 +389,7 @@ Apple
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | Yes | GLib 2.64+ | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
-| `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
+| `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | Partial | In progress | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |

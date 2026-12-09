@@ -14,8 +14,20 @@ struct _FlutterSystemEventsPlugin {
   GtkWidget *view;  // Weak reference to the Flutter view.
   gboolean lifecycle_enabled;
   GtkWindow *lifecycle_window;  // Weak reference to the view's toplevel.
+  gulong lifecycle_window_handlers[5];
   const gchar *lifecycle_state;
   gulong hierarchy_handler;
+
+#if GTK_CHECK_VERSION(3, 22, 0)
+  gboolean orientation_enabled;
+  const gchar *orientation;
+  GtkWidget *orientation_window;  // Weak reference to the view's toplevel.
+  gulong orientation_configure_handler;
+  gulong orientation_hierarchy_handler;
+  gulong orientation_view_screen_handler;
+  GdkScreen *orientation_screen;
+  gulong orientation_monitors_handler;
+#endif
 
   gboolean network_enabled;
   GNetworkMonitor *network_monitor;
@@ -129,7 +141,9 @@ static gboolean lifecycle_window_state_cb(GtkWidget *widget,
 
 static void disconnect_lifecycle_window(FlutterSystemEventsPlugin *self) {
   if (self->lifecycle_window != nullptr) {
-    g_signal_handlers_disconnect_by_data(self->lifecycle_window, self);
+    for (gulong handler : self->lifecycle_window_handlers) {
+      g_signal_handler_disconnect(self->lifecycle_window, handler);
+    }
     g_object_remove_weak_pointer(
         G_OBJECT(self->lifecycle_window),
         reinterpret_cast<gpointer *>(&self->lifecycle_window));
@@ -161,14 +175,17 @@ static void observe_lifecycle_window(FlutterSystemEventsPlugin *self) {
   self->lifecycle_window = window;
   g_object_add_weak_pointer(
       G_OBJECT(window), reinterpret_cast<gpointer *>(&self->lifecycle_window));
-  g_signal_connect(window, "notify::is-active",
-                   G_CALLBACK(lifecycle_activation_cb), self);
-  g_signal_connect_after(window, "map", G_CALLBACK(lifecycle_mapping_cb), self);
-  g_signal_connect_after(window, "unmap", G_CALLBACK(lifecycle_mapping_cb),
-                         self);
-  g_signal_connect(window, "window-state-event",
-                   G_CALLBACK(lifecycle_window_state_cb), self);
-  g_signal_connect(window, "destroy", G_CALLBACK(lifecycle_destroy_cb), self);
+  self->lifecycle_window_handlers[0] = g_signal_connect(
+      window, "notify::is-active", G_CALLBACK(lifecycle_activation_cb), self);
+  self->lifecycle_window_handlers[1] = g_signal_connect_after(
+      window, "map", G_CALLBACK(lifecycle_mapping_cb), self);
+  self->lifecycle_window_handlers[2] = g_signal_connect_after(
+      window, "unmap", G_CALLBACK(lifecycle_mapping_cb), self);
+  self->lifecycle_window_handlers[3] =
+      g_signal_connect(window, "window-state-event",
+                       G_CALLBACK(lifecycle_window_state_cb), self);
+  self->lifecycle_window_handlers[4] = g_signal_connect(
+      window, "destroy", G_CALLBACK(lifecycle_destroy_cb), self);
   update_lifecycle_state(self);
 }
 
@@ -195,7 +212,166 @@ static void memory_warning_cb(GMemoryMonitor *monitor,
 }
 #endif
 
+const gchar *flutter_system_events_linux_monitor_orientation(gint width,
+                                                             gint height) {
+  if (width <= 0 || height <= 0 || width == height) {
+    return "unknown";
+  }
+  // GDK 3 exposes the oriented monitor geometry but not its rotation angle.
+  return width > height ? "landscapeLeft" : "portraitUp";
+}
+
+static FlValue *orientation_payload(const gchar *orientation) {
+  FlValue *payload = event_payload("orientation");
+  fl_value_set_string_take(payload, "orientation",
+                           fl_value_new_string(orientation));
+  return payload;
+}
+
+static const gchar *read_orientation(GtkWidget *view) {
+#if GTK_CHECK_VERSION(3, 22, 0)
+  GdkDisplay *display = view != nullptr ? gtk_widget_get_display(view)
+                                        : gdk_display_get_default();
+  if (display != nullptr && gdk_display_get_n_monitors(display) > 0) {
+    GtkWidget *toplevel =
+        view != nullptr ? gtk_widget_get_toplevel(view) : nullptr;
+    GdkWindow *window =
+        toplevel != nullptr ? gtk_widget_get_window(toplevel) : nullptr;
+    GdkMonitor *monitor =
+        window != nullptr ? gdk_display_get_monitor_at_window(display, window)
+                          : gdk_display_get_primary_monitor(display);
+    if (monitor == nullptr) {
+      monitor = gdk_display_get_monitor(display, 0);
+    }
+    if (monitor != nullptr) {
+      GdkRectangle geometry;
+      gdk_monitor_get_geometry(monitor, &geometry);
+      return flutter_system_events_linux_monitor_orientation(geometry.width,
+                                                             geometry.height);
+    }
+  }
+#endif
+  return "unknown";
+}
+
+#if GTK_CHECK_VERSION(3, 22, 0)
+static void update_orientation(FlutterSystemEventsPlugin *self) {
+  const gchar *orientation = read_orientation(self->view);
+  if (g_strcmp0(self->orientation, orientation) == 0) {
+    return;
+  }
+  const bool has_baseline = self->orientation != nullptr;
+  self->orientation = orientation;
+  if (has_baseline) {
+    send_event(self, orientation_payload(orientation));
+  }
+}
+
+static gboolean orientation_configure_cb(GtkWidget *widget,
+                                         GdkEventConfigure *event,
+                                         FlutterSystemEventsPlugin *self) {
+  update_orientation(self);
+  return FALSE;
+}
+
+static void orientation_monitors_cb(GdkScreen *screen,
+                                    FlutterSystemEventsPlugin *self) {
+  update_orientation(self);
+}
+
+static void disconnect_orientation_window(FlutterSystemEventsPlugin *self) {
+  if (self->orientation_window != nullptr) {
+    g_signal_handler_disconnect(self->orientation_window,
+                                self->orientation_configure_handler);
+    g_object_remove_weak_pointer(
+        G_OBJECT(self->orientation_window),
+        reinterpret_cast<gpointer *>(&self->orientation_window));
+    self->orientation_window = nullptr;
+  }
+  self->orientation_configure_handler = 0;
+}
+
+static void disconnect_orientation_screen(FlutterSystemEventsPlugin *self) {
+  if (self->orientation_screen != nullptr) {
+    g_signal_handler_disconnect(self->orientation_screen,
+                                self->orientation_monitors_handler);
+    g_clear_object(&self->orientation_screen);
+  }
+  self->orientation_monitors_handler = 0;
+}
+
+static void observe_orientation_target(FlutterSystemEventsPlugin *self) {
+  GdkScreen *screen = self->view != nullptr ? gtk_widget_get_screen(self->view)
+                                            : gdk_screen_get_default();
+  if (screen != self->orientation_screen) {
+    disconnect_orientation_screen(self);
+    if (screen != nullptr) {
+      self->orientation_screen = GDK_SCREEN(g_object_ref(screen));
+      self->orientation_monitors_handler =
+          g_signal_connect(screen, "monitors-changed",
+                           G_CALLBACK(orientation_monitors_cb), self);
+    }
+  }
+
+  GtkWidget *toplevel =
+      self->view != nullptr ? gtk_widget_get_toplevel(self->view) : nullptr;
+  GtkWidget *window = GTK_IS_WINDOW(toplevel) ? toplevel : nullptr;
+  if (window != self->orientation_window) {
+    disconnect_orientation_window(self);
+    if (window != nullptr) {
+      self->orientation_window = window;
+      g_object_add_weak_pointer(
+          G_OBJECT(window),
+          reinterpret_cast<gpointer *>(&self->orientation_window));
+      self->orientation_configure_handler =
+          g_signal_connect(window, "configure-event",
+                           G_CALLBACK(orientation_configure_cb), self);
+    }
+  }
+  update_orientation(self);
+}
+
+static void orientation_hierarchy_cb(GtkWidget *widget, GtkWidget *old_toplevel,
+                                     FlutterSystemEventsPlugin *self) {
+  observe_orientation_target(self);
+}
+
+static void orientation_view_screen_cb(GtkWidget *widget, GdkScreen *old_screen,
+                                       FlutterSystemEventsPlugin *self) {
+  observe_orientation_target(self);
+}
+
+static void stop_orientation(FlutterSystemEventsPlugin *self) {
+  if (self->view != nullptr && self->orientation_hierarchy_handler != 0) {
+    g_signal_handler_disconnect(self->view,
+                                self->orientation_hierarchy_handler);
+    g_signal_handler_disconnect(self->view,
+                                self->orientation_view_screen_handler);
+  }
+  self->orientation_hierarchy_handler = 0;
+  self->orientation_view_screen_handler = 0;
+  disconnect_orientation_window(self);
+  disconnect_orientation_screen(self);
+  self->orientation = nullptr;
+}
+
+static void start_orientation(FlutterSystemEventsPlugin *self) {
+  if (self->view != nullptr) {
+    self->orientation_hierarchy_handler =
+        g_signal_connect(self->view, "hierarchy-changed",
+                         G_CALLBACK(orientation_hierarchy_cb), self);
+    self->orientation_view_screen_handler =
+        g_signal_connect(self->view, "screen-changed",
+                         G_CALLBACK(orientation_view_screen_cb), self);
+  }
+  observe_orientation_target(self);
+}
+#endif
+
 static void stop_observers(FlutterSystemEventsPlugin *self) {
+#if GTK_CHECK_VERSION(3, 22, 0)
+  stop_orientation(self);
+#endif
   if (self->hierarchy_handler != 0 && self->view != nullptr) {
     g_signal_handler_disconnect(self->view, self->hierarchy_handler);
   }
@@ -222,6 +398,12 @@ static void start_observers(FlutterSystemEventsPlugin *self) {
   if (!self->listening) {
     return;
   }
+
+#if GTK_CHECK_VERSION(3, 22, 0)
+  if (self->orientation_enabled) {
+    start_orientation(self);
+  }
+#endif
 
   if (self->lifecycle_enabled && self->view != nullptr) {
     self->hierarchy_handler =
@@ -256,6 +438,9 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
   if (g_strcmp0(method, "initialize") == 0) {
     stop_observers(self);
     self->lifecycle_enabled = is_enabled(args, "lifecycle", TRUE);
+#if GTK_CHECK_VERSION(3, 22, 0)
+    self->orientation_enabled = is_enabled(args, "orientation", TRUE);
+#endif
     self->network_enabled = is_enabled(args, "network", TRUE);
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = is_enabled(args, "memory", TRUE);
@@ -265,6 +450,9 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
   }
   if (g_strcmp0(method, "dispose") == 0) {
     self->lifecycle_enabled = FALSE;
+#if GTK_CHECK_VERSION(3, 22, 0)
+    self->orientation_enabled = FALSE;
+#endif
     self->network_enabled = FALSE;
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = FALSE;
@@ -276,6 +464,11 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     g_autoptr(FlValue) payload =
         network_payload(g_network_monitor_get_network_available(
             g_network_monitor_get_default()));
+    return FL_METHOD_RESPONSE(fl_method_success_response_new(payload));
+  }
+  if (g_strcmp0(method, "currentOrientation") == 0) {
+    g_autoptr(FlValue) payload =
+        orientation_payload(read_orientation(self->view));
     return FL_METHOD_RESPONSE(fl_method_success_response_new(payload));
   }
   return FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
