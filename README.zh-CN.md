@@ -140,6 +140,8 @@ SystemEvents.events.listen((event) {
 
 `KeyboardEvent`
 
+macOS 和 Linux 的桌面输入接口无法同时取得屏幕键盘的可见性和遮挡高度。[Wayland 文本输入协议](https://wayland.app/protocols/text-input-unstable-v3) 提供输入焦点和文本组合信息。
+
 Windows 10 1607 及以上版本通过 [IInputPaneInterop](https://learn.microsoft.com/en-us/windows/win32/api/inputpaneinterop/nf-inputpaneinterop-iinputpaneinterop-getforwindow) 监听应用窗口的停靠式触控键盘。高度表示窗口被键盘遮挡的区域，单位为逻辑像素。
 
 Android 在全局布局变化时读取 App 窗口可见区域，当被遮挡高度超过根视图高度的 15% 时认为键盘可见。iOS 监听 UIKit 键盘显示/隐藏通知。Web 通过视口高度变化推断键盘状态。
@@ -180,6 +182,8 @@ Android 使用 `ConnectivityManager.NetworkCallback`。iOS 和 macOS 使用 `NWP
 [`Navigator.onLine`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/onLine)。
 
 `MemoryEvent`
+
+浏览器内存测量提供网页自身的内存用量。网页无法订阅系统低内存通知。参见 [Web 内存测量 API](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measureUserAgentSpecificMemory)。
 
 macOS 监听 [Dispatch 内存压力事件](https://developer.apple.com/documentation/dispatch/dispatch_source_type_memorypressure)，警告映射为 `warning`，严重压力映射为 `low`，`level` 保留对应的原生标记值。
 
@@ -269,6 +273,8 @@ iOS 没有可靠的公开 App 级 API 可以直接监听熄屏/亮屏。亮度�
 
 `ScreenshotEvent`
 
+macOS、Windows、Linux 和 Web 无法通过这个事件流监听用户在系统中自行完成的截屏。[ScreenCaptureKit](https://developer.apple.com/documentation/ScreenCaptureKit)、[Windows.Graphics.Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture)、[XDG Screenshot portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html) 和 [Web Screen Capture API](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Capture_API) 提供的是发起捕获的接口。
+
 iOS 使用 `UIApplication.userDidTakeScreenshotNotification`。Android 使用 `Activity.registerScreenCaptureCallback`，该 API 仅 Android 14+（API 34+）可用，并要求宿主 App 在 manifest 中声明 `android.permission.DETECT_SCREEN_CAPTURE`。
 
 事件不会包含截图图片。Android 13 及以下不支持这个事件。`DETECT_SCREEN_CAPTURE` 是安装时权限，不是运行时权限，因此不需要 `requestPermissions`。Android 在触发截屏检测时会显示系统提示。
@@ -279,6 +285,8 @@ iOS 使用 `UIApplication.userDidTakeScreenshotNotification`。Android 使用 `A
 [`UIApplication.userDidTakeScreenshotNotification`](https://developer.apple.com/documentation/uikit/uiapplication/userdidtakescreenshotnotification)。
 
 `ThermalEvent`
+
+Windows、Linux 和 Web 无法提供这个事件所需的统一设备热状态。Windows [WMI ThermalState](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-computersystem) 表示上次启动时的状态。Linux [热区](https://docs.kernel.org/driver-api/thermal/sysfs-api.html) 由各驱动公开温度和阈值。Web 当前的 [Compute Pressure API](https://developer.chrome.com/docs/web-platform/compute-pressure/) 提供 CPU 压力。
 
 Android 使用 `PowerManager.OnThermalStatusChangedListener`，仅 Android 10+（API 29+）可用。iOS 和 macOS 使用 `ProcessInfo.thermalStateDidChangeNotification`。热状态事件流只上报变化；请使用 `currentThermal()` 读取当前热状态。
 
@@ -302,10 +310,10 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 
 | 事件 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
-| `KeyboardEvent` | 支持 | 支持 | 不支持 | Windows 10 1607+ | 努力实现中 | 支持 |
+| `KeyboardEvent` | 支持 | 支持 | 不支持 | Windows 10 1607+ | 不支持 | 支持 |
 | `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
-| `MemoryEvent` | 支持 | 支持 | 支持 | 支持 | GLib 2.64+ | 努力实现中 |
+| `MemoryEvent` | 支持 | 支持 | 支持 | 支持 | GLib 2.64+ | 不支持 |
 | `BatteryEvent` | 支持 | 支持 | 支持 | 支持 | UPower | 取决于浏览器 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | GTK 3.22+ | 取决于浏览器 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 部分支持 |
@@ -313,4 +321,4 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `ScreenshotEvent` | Android 14+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `ThermalEvent` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 
-`ScreenEvent` 在 iOS 上支持解锁和亮度变化。
+部分支持和有条件的支持以各事件章节所列能力为准。

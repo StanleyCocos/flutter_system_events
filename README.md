@@ -147,6 +147,11 @@ SystemEvents.events.listen((event) {
 
 `KeyboardEvent`
 
+On macOS and Linux, the desktop input interfaces available to this plugin do
+not report both on-screen keyboard visibility and its occlusion height. The
+[Wayland text-input protocol](https://wayland.app/protocols/text-input-unstable-v3)
+handles text composition and input focus.
+
 On Windows 10 version 1607 or later, the app window listens to the docked
 touch input pane through [IInputPaneInterop](https://learn.microsoft.com/en-us/windows/win32/api/inputpaneinterop/nf-inputpaneinterop-iinputpaneinterop-getforwindow).
 The height is the part of the window covered by the pane, in logical pixels.
@@ -215,6 +220,10 @@ Web
 [`Navigator.onLine`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/onLine).
 
 `MemoryEvent`
+
+Browser memory measurement describes page memory use. The Web API surface
+does not expose system low-memory notifications to pages. See
+[Web memory measurement](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measureUserAgentSpecificMemory).
 
 macOS observes a [Dispatch memory pressure source](https://developer.apple.com/documentation/dispatch/dispatch_source_type_memorypressure).
 It maps the native warning level to `warning` and critical pressure to `low`.
@@ -380,6 +389,14 @@ iOS
 
 `ScreenshotEvent`
 
+On macOS, Windows, Linux, and Web, a user’s independent operating-system
+screenshot is unavailable to this event stream.
+[ScreenCaptureKit](https://developer.apple.com/documentation/ScreenCaptureKit),
+[Windows.Graphics.Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture),
+the [XDG Screenshot portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html),
+and the [Web Screen Capture API](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Capture_API)
+are interfaces for starting a capture.
+
 iOS uses `UIApplication.userDidTakeScreenshotNotification`. Android uses
 `Activity.registerScreenCaptureCallback`, which is available on Android 14+
 (API 34+) and requires `android.permission.DETECT_SCREEN_CAPTURE` in the host
@@ -398,6 +415,13 @@ iOS
 [`UIApplication.userDidTakeScreenshotNotification`](https://developer.apple.com/documentation/uikit/uiapplication/userdidtakescreenshotnotification).
 
 `ThermalEvent`
+
+The portable thermal severity state is unavailable on Windows, Linux, and Web.
+Windows’ [WMI ThermalState](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-computersystem)
+describes the last boot. Linux [thermal zones](https://docs.kernel.org/driver-api/thermal/sysfs-api.html)
+expose sensor readings and thresholds per driver. The current Web
+[Compute Pressure API](https://developer.chrome.com/docs/web-platform/compute-pressure/)
+exposes CPU pressure.
 
 Android uses `PowerManager.OnThermalStatusChangedListener`, available on Android
 10+ (API 29+). iOS and macOS use `ProcessInfo.thermalStateDidChangeNotification`.
@@ -427,13 +451,15 @@ Apple
 
 | Event | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
-| `KeyboardEvent` | Yes | Yes | No | Windows 10 1607+ | In progress | Yes |
+| `KeyboardEvent` | Yes | Yes | No | Windows 10 1607+ | No | Yes |
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `MemoryEvent` | Yes | Yes | Yes | Yes | GLib 2.64+ | In progress |
+| `MemoryEvent` | Yes | Yes | Yes | Yes | GLib 2.64+ | No |
 | `BatteryEvent` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | Yes | Partial |
 | `ScreenEvent` | Yes | Partial | Partial | Partial | Partial | Unlock only with permission |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |
+
+Partial or conditional support reflects the platform capabilities described above.
