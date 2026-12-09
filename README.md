@@ -455,6 +455,9 @@ Apple
 
 ## Platform support
 
+The table describes this source tree. See the [changelog](CHANGELOG.md) for
+features listed under Unreleased.
+
 | Event | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `KeyboardEvent` | Yes | Yes | No | Windows 10 1607+ | No | Yes |

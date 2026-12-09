@@ -310,6 +310,8 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 
 ## 平台支持
 
+下表对应当前源码。[更新日志](CHANGELOG.md)的 Unreleased 小节列出尚未随版本发布的功能。
+
 | 事件 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `KeyboardEvent` | 支持 | 支持 | 不支持 | Windows 10 1607+ | 不支持 | 支持 |
