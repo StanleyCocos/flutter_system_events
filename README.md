@@ -302,6 +302,9 @@ Apple
 
 `ScreenEvent`
 
+macOS uses [`NSWorkspace` screen sleep and wake notifications](https://developer.apple.com/documentation/AppKit/NSWorkspace)
+for `off` and `on`. The macOS implementation reports those two transitions.
+
 Android listens for screen off, screen on, and user-present broadcasts, and
 observes `Settings.System.SCREEN_BRIGHTNESS`. iOS listens for screen brightness
 changes and protected data becoming available after unlock.
@@ -375,6 +378,6 @@ Apple
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
-| `ScreenEvent` | Yes | Partial | In progress | In progress | In progress | In progress |
+| `ScreenEvent` | Yes | Partial | Partial | In progress | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |

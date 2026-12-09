@@ -4,6 +4,31 @@ import XCTest
 @testable import flutter_system_events
 
 class RunnerTests: XCTestCase {
+  func testScreenSleepAndWakeAreObservedOnlyWhileEnabled() {
+    let plugin = FlutterSystemEventsPlugin()
+    var changes: [String] = []
+    XCTAssertNil(plugin.onListen(withArguments: nil) { value in
+      if let event = value as? [String: String], let change = event["change"] {
+        XCTAssertEqual(event["type"], "screen")
+        changes.append(change)
+      }
+    })
+    let enable = FlutterMethodCall(methodName: "initialize", arguments: ["screen": true])
+    plugin.handle(enable) { XCTAssertNil($0) }
+    plugin.handle(enable) { XCTAssertNil($0) }
+    XCTAssertTrue(changes.isEmpty)
+
+    let center = NSWorkspace.shared.notificationCenter
+    center.post(name: NSWorkspace.screensDidSleepNotification, object: NSWorkspace.shared)
+    center.post(name: NSWorkspace.screensDidSleepNotification, object: NSWorkspace.shared)
+    center.post(name: NSWorkspace.screensDidWakeNotification, object: NSWorkspace.shared)
+    XCTAssertEqual(changes, ["off", "on"])
+
+    plugin.handle(FlutterMethodCall(methodName: "dispose", arguments: nil)) { XCTAssertNil($0) }
+    center.post(name: NSWorkspace.screensDidSleepNotification, object: NSWorkspace.shared)
+    XCTAssertEqual(changes, ["off", "on"])
+  }
+
   func testCurrentThermalReportsThePlatformStateWithoutInitialization() {
     let plugin = FlutterSystemEventsPlugin()
     let received = expectation(description: "currentThermal returns")

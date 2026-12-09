@@ -231,6 +231,8 @@ Android 监听系统时间、时区和日期广播。iOS 和 macOS 监听系统�
 
 `ScreenEvent`
 
+macOS 使用 [`NSWorkspace` 的屏幕休眠和唤醒通知](https://developer.apple.com/documentation/AppKit/NSWorkspace)，支持 `off` 和 `on`。
+
 Android 监听熄屏、亮屏、用户解锁广播，并观察 `Settings.System.SCREEN_BRIGHTNESS`。iOS 监听屏幕亮度变化，以及解锁后 protected data 变为可用的通知。
 
 iOS 没有可靠的公开 App 级 API 可以直接监听熄屏/亮屏。亮度会归一化到 `0.0` 到 `1.0`；Android 系统亮度本身是整数值，不一定等同于人眼感知到的面板亮度。
@@ -283,7 +285,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `BatteryEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 取决于浏览器 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |
-| `ScreenEvent` | 支持 | 部分支持 | 努力实现中 | 努力实现中 | 努力实现中 | 努力实现中 |
+| `ScreenEvent` | 支持 | 部分支持 | 部分支持 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `ScreenshotEvent` | Android 14+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `ThermalEvent` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 

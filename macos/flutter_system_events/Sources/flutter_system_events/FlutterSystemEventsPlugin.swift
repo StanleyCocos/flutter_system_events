@@ -6,6 +6,7 @@ import Network
 public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var events: FlutterEventSink?
   private var observers: [NSObjectProtocol] = []
+  private var screenObservers: [NSObjectProtocol] = []
   private var powerSourceRunLoopSource: CFRunLoopSource?
   private var pathMonitor: NWPathMonitor?
   private var currentNetworkMonitor: NWPathMonitor?
@@ -15,6 +16,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
   private var lastNetworkSnapshot: NetworkSnapshot?
   private var lastOrientationSnapshot: OrientationSnapshot?
   private var lastThermalState: ProcessInfo.ThermalState?
+  private var lastScreenChange: String?
   var readThermalState = { ProcessInfo.processInfo.thermalState }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -68,12 +70,16 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     if config.time { startTime() }
     if config.battery { startBattery() }
     if config.orientation { startOrientation() }
+    if config.screen { startScreen() }
     if config.thermal { startThermal() }
   }
 
   private func stopAll() {
     observers.forEach(NotificationCenter.default.removeObserver)
     observers.removeAll()
+    screenObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+    screenObservers.removeAll()
+    lastScreenChange = nil
     stopBattery()
     pathMonitor?.cancel()
     pathMonitor = nil
@@ -85,6 +91,22 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
   }
 
   private func startKeyboard() {}
+
+  private func startScreen() {
+    observeScreen(NSWorkspace.screensDidSleepNotification, change: "off")
+    observeScreen(NSWorkspace.screensDidWakeNotification, change: "on")
+  }
+
+  private func observeScreen(_ name: Notification.Name, change: String) {
+    let workspace = NSWorkspace.shared
+    screenObservers.append(workspace.notificationCenter.addObserver(
+      forName: name, object: workspace, queue: .main
+    ) { [weak self] _ in
+      guard let self, self.lastScreenChange != change else { return }
+      self.lastScreenChange = change
+      self.events?(["type": "screen", "change": change])
+    })
+  }
 
   private func startThermal() {
     lastThermalState = readThermalState()
@@ -228,9 +250,10 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     let time: Bool
     let battery: Bool
     let orientation: Bool
+    let screen: Bool
     let thermal: Bool
 
-    static let legacy = EventConfig(keyboard: true, lifecycle: true, network: true, time: true, battery: false, orientation: true, thermal: false)
+    static let legacy = EventConfig(keyboard: true, lifecycle: true, network: true, time: true, battery: false, orientation: true, screen: true, thermal: false)
 
     static func from(_ arguments: Any?) -> EventConfig {
       guard let map = arguments as? [String: Any] else { return legacy }
@@ -241,6 +264,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
         time: map["time"] as? Bool == true,
         battery: map["battery"] as? Bool == true,
         orientation: map["orientation"] as? Bool == true,
+        screen: map["screen"] as? Bool == true,
         thermal: map["thermal"] as? Bool == true
       )
     }

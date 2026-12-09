@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added macOS display sleep and wake events.
 - Added Web screen orientation events and `SystemEvents.currentOrientation()` in supporting browsers.
 - Added Linux low-memory notifications through GIO.
 - Added Linux lifecycle events for Flutter GTK windows.
