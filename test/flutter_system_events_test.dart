@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_system_events/flutter_system_events.dart';
 import 'package:flutter_system_events/flutter_system_events_method_channel.dart';
@@ -15,6 +17,7 @@ class MockFlutterSystemEventsPlatform
   OrientationEvent? orientationEvent;
   ScreenEvent? screenBrightnessEvent;
   ThermalEvent? thermalEvent;
+  Stream<SystemEvent>? eventStream;
 
   @override
   Future<void> initialize({
@@ -63,9 +66,11 @@ class MockFlutterSystemEventsPlatform
   }
 
   @override
-  Stream<SystemEvent> get events => Stream<SystemEvent>.value(
-    const KeyboardEvent(visible: true, height: 300),
-  );
+  Stream<SystemEvent> get events =>
+      eventStream ??
+      Stream<SystemEvent>.value(
+        const KeyboardEvent(visible: true, height: 300),
+      );
 }
 
 class IncompleteFlutterSystemEventsPlatform
@@ -146,6 +151,19 @@ void main() {
 
     expect(platform.initializedConfig, same(config));
     expect(SystemEvents.config, same(config));
+  });
+
+  test('initialize restores defaults after using a custom config', () async {
+    final platform = MockFlutterSystemEventsPlatform();
+    FlutterSystemEventsPlatform.instance = platform;
+    const custom = SystemEventsConfig(thermal: ThermalConfig());
+    const defaults = SystemEventsConfig.defaults();
+
+    await SystemEvents.initialize(config: custom);
+    await SystemEvents.initialize();
+
+    expect(platform.initializedConfigs, [same(custom), same(defaults)]);
+    expect(SystemEvents.config, same(defaults));
   });
 
   test(
@@ -287,6 +305,30 @@ void main() {
     FlutterSystemEventsPlatform.instance = MockFlutterSystemEventsPlatform();
 
     expect(await SystemEvents.events.single, isA<KeyboardEvent>());
+  });
+
+  test('raw and typed listeners share live events independently', () async {
+    final controller = StreamController<SystemEvent>.broadcast();
+    FlutterSystemEventsPlatform.instance = MockFlutterSystemEventsPlatform()
+      ..eventStream = controller.stream;
+    const unknown = UnknownSystemEvent(rawPayload: null, reason: 'invalid');
+    const connected = NetworkEvent(online: true, networkType: NetworkType.wifi);
+    const disconnected = NetworkEvent(
+      online: false,
+      networkType: NetworkType.none,
+    );
+    final rawEvents = SystemEvents.events.toList();
+    final firstNetworkEvent = SystemEvents.network.first;
+    final networkEvents = SystemEvents.network.toList();
+
+    controller.add(unknown);
+    controller.add(connected);
+    expect(await firstNetworkEvent, same(connected));
+    controller.add(disconnected);
+    await controller.close();
+
+    expect(await rawEvents, [unknown, connected, disconnected]);
+    expect(await networkEvents, [connected, disconnected]);
   });
 
   test('typed event streams only emit matching events', () async {
