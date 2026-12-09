@@ -5,23 +5,50 @@
 namespace flutter_system_events {
 namespace test {
 
+static FlutterSystemEventsPlugin *new_plugin() {
+  return FLUTTER_SYSTEM_EVENTS_PLUGIN(
+      g_object_new(flutter_system_events_plugin_get_type(), nullptr));
+}
+
 TEST(FlutterSystemEventsPlugin, AcceptsInitializeAndDispose) {
-  for (const char* method : {"initialize", "dispose"}) {
+  g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
+  for (const char *method : {"initialize", "dispose"}) {
     g_autoptr(FlMethodResponse) response =
-        flutter_system_events_plugin_create_response(method);
+        flutter_system_events_plugin_create_response(plugin, method, nullptr);
     ASSERT_TRUE(FL_IS_METHOD_SUCCESS_RESPONSE(response)) << method;
-    FlValue* result = fl_method_success_response_get_result(
+    FlValue *result = fl_method_success_response_get_result(
         FL_METHOD_SUCCESS_RESPONSE(response));
     EXPECT_EQ(result, nullptr) << method;
   }
 }
 
+TEST(FlutterSystemEventsPlugin, ReadsCurrentNetworkWithoutInitializing) {
+  g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
+  g_autoptr(FlMethodResponse) response =
+      flutter_system_events_plugin_create_response(plugin, "currentNetwork",
+                                                   nullptr);
+  ASSERT_TRUE(FL_IS_METHOD_SUCCESS_RESPONSE(response));
+  FlValue *payload = fl_method_success_response_get_result(
+      FL_METHOD_SUCCESS_RESPONSE(response));
+  ASSERT_EQ(fl_value_get_type(payload), FL_VALUE_TYPE_MAP);
+  EXPECT_STREQ(fl_value_get_string(fl_value_lookup_string(payload, "type")),
+               "network");
+  const bool online =
+      g_network_monitor_get_network_available(g_network_monitor_get_default());
+  EXPECT_EQ(fl_value_get_bool(fl_value_lookup_string(payload, "online")),
+            online);
+  EXPECT_STREQ(
+      fl_value_get_string(fl_value_lookup_string(payload, "networkType")),
+      online ? "other" : "none");
+}
+
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {
-  for (const char* method : {"currentNetwork", "currentBattery",
-                             "currentOrientation", "currentScreenBrightness",
-                             "currentThermal", "unknown"}) {
+  g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
+  for (const char *method :
+       {"currentBattery", "currentOrientation", "currentScreenBrightness",
+        "currentThermal", "unknown"}) {
     g_autoptr(FlMethodResponse) response =
-        flutter_system_events_plugin_create_response(method);
+        flutter_system_events_plugin_create_response(plugin, method, nullptr);
     EXPECT_TRUE(FL_IS_METHOD_NOT_IMPLEMENTED_RESPONSE(response)) << method;
   }
 }

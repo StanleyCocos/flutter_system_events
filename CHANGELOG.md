@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Linux network events and `SystemEvents.currentNetwork()`.
 - Added Windows screen orientation events and `SystemEvents.currentOrientation()`.
 - Added Windows clock, time zone, and local date events.
 - Added macOS thermal events and `SystemEvents.currentThermal()`.

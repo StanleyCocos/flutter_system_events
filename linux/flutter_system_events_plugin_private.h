@@ -1,5 +1,5 @@
-#include <flutter_linux/flutter_linux.h>
+#include "include/flutter_system_events/flutter_system_events_plugin.h"
 
 // Returns a new response owned by the caller.
-FlMethodResponse* flutter_system_events_plugin_create_response(
-    const gchar* method);
+FlMethodResponse *flutter_system_events_plugin_create_response(
+    FlutterSystemEventsPlugin *self, const gchar *method, FlValue *args);

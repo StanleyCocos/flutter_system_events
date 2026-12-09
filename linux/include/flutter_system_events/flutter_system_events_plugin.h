@@ -11,15 +11,12 @@ G_BEGIN_DECLS
 #define FLUTTER_PLUGIN_EXPORT
 #endif
 
-typedef struct _FlutterSystemEventsPlugin FlutterSystemEventsPlugin;
-typedef struct {
-  GObjectClass parent_class;
-} FlutterSystemEventsPluginClass;
-
-FLUTTER_PLUGIN_EXPORT GType flutter_system_events_plugin_get_type();
+FLUTTER_PLUGIN_EXPORT
+G_DECLARE_FINAL_TYPE(FlutterSystemEventsPlugin, flutter_system_events_plugin,
+                     FLUTTER_SYSTEM_EVENTS, PLUGIN, GObject)
 
 FLUTTER_PLUGIN_EXPORT void flutter_system_events_plugin_register_with_registrar(
-    FlPluginRegistrar* registrar);
+    FlPluginRegistrar *registrar);
 
 G_END_DECLS
 

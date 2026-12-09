@@ -163,6 +163,8 @@ Dart 状态是统一后的抽象，但各平台原生生命周期并不完全等
 
 `NetworkEvent`
 
+Linux 使用 [`GNetworkMonitor`](https://docs.gtk.org/gio/iface.NetworkMonitor.html) 监听网络可用性。在线时类型为 `other`，离线时为 `none`。`currentNetwork()` 可独立查询。
+
 Android 使用 `ConnectivityManager.NetworkCallback`。iOS 和 macOS 使用 `NWPathMonitor`。Windows 使用 `InternetGetConnectedState`。Web 使用 `navigator.onLine` 以及浏览器 online/offline 事件。
 
 这个事件表示系统或浏览器视角下的连接状态。`online=true` 只说明平台认为当前有网络连接，不保证某个业务服务器一定可达。
@@ -258,7 +260,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 
 | 方法 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
-| `currentNetwork()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 支持 |
+| `currentNetwork()` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `currentBattery()` | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 | `currentOrientation()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 不支持 |
 | `currentScreenBrightness()` | 支持 | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
@@ -270,7 +272,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | --- | --- | --- | --- | --- | --- | --- |
 | `KeyboardEvent` | 支持 | 支持 | 不支持 | 不支持 | 努力实现中 | 支持 |
 | `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 支持 |
-| `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 支持 |
+| `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `MemoryEvent` | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `BatteryEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |

@@ -186,6 +186,10 @@ Web
 
 `NetworkEvent`
 
+Linux uses [`GNetworkMonitor`](https://docs.gtk.org/gio/iface.NetworkMonitor.html)
+to track network availability. It reports `other` while online and `none` while
+offline. `currentNetwork()` works independently of event subscriptions.
+
 Android uses `ConnectivityManager.NetworkCallback`. iOS and macOS use
 `NWPathMonitor`. Windows uses `InternetGetConnectedState`. Web uses
 `navigator.onLine` and browser online/offline events.
@@ -339,7 +343,7 @@ Apple
 
 | Method | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
-| `currentNetwork()` | Yes | Yes | Yes | Yes | No | Yes |
+| `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `currentBattery()` | Yes | Yes | Yes | No | No | No |
 | `currentOrientation()` | Yes | Yes | Yes | Yes | No | No |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
@@ -351,7 +355,7 @@ Apple
 | --- | --- | --- | --- | --- | --- | --- |
 | `KeyboardEvent` | Yes | Yes | No | No | In progress | Yes |
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | In progress | Yes |
-| `NetworkEvent` | Yes | Yes | Yes | Yes | In progress | Yes |
+| `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | In progress | In progress | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
