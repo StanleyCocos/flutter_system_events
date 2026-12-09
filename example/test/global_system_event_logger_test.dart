@@ -81,4 +81,49 @@ void main() {
     await logger.dispose();
     await platform.controller.close();
   });
+
+  test('start is idempotent and dispose allows restarting', () async {
+    final platform = FakeSystemEventsPlatform();
+    FlutterSystemEventsPlatform.instance = platform;
+    final messages = <String>[];
+    final logger = GlobalSystemEventLogger(log: messages.add);
+    addTearDown(platform.controller.close);
+    addTearDown(logger.dispose);
+
+    logger.start();
+    logger.start();
+    platform.controller.add(const ScreenshotEvent());
+    expect(messages, hasLength(2));
+
+    await logger.dispose();
+    await logger.dispose();
+    expect(platform.controller.hasListener, isFalse);
+    platform.controller.add(const ScreenshotEvent());
+    expect(messages, hasLength(2));
+
+    logger.start();
+    platform.controller.add(const ScreenshotEvent());
+    expect(messages, hasLength(4));
+  });
+
+  test('formats nullable and escaped fields on the raw event stream', () {
+    final platform = FakeSystemEventsPlatform();
+    FlutterSystemEventsPlatform.instance = platform;
+    final messages = <String>[];
+    final logger = GlobalSystemEventLogger(log: messages.add);
+    addTearDown(platform.controller.close);
+    addTearDown(logger.dispose);
+    logger.start();
+
+    platform.controller.add(
+      const UnknownSystemEvent(rawPayload: null, reason: r"invalid \ 'type'"),
+    );
+
+    expect(messages, hasLength(1));
+    expect(messages.single, startsWith('[SystemEvents.events]'));
+    expect(messages.single, contains("'event': 'UnknownSystemEvent'"));
+    expect(messages.single, contains("'rawType': null"));
+    expect(messages.single, contains("'rawPayload': null"));
+    expect(messages.single, contains(r"'reason': 'invalid \\ \'type\''"));
+  });
 }
