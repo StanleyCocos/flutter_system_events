@@ -199,6 +199,83 @@ void main() {
     expect(platform.currentThermal(), throwsA(isA<UnsupportedError>()));
   });
 
+  final stateQueries = <String, Future<SystemEvent> Function()>{
+    'currentNetwork': platform.currentNetwork,
+    'currentBattery': platform.currentBattery,
+    'currentOrientation': platform.currentOrientation,
+    'currentScreenBrightness': platform.currentScreenBrightness,
+    'currentThermal': platform.currentThermal,
+  };
+
+  for (final entry in stateQueries.entries) {
+    test('${entry.key} rejects an unexpected event type', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            expect(call.method, entry.key);
+            return {'type': 'screenshot'};
+          });
+
+      await expectLater(entry.value(), throwsStateError);
+    });
+  }
+
+  test(
+    'currentScreenBrightness rejects a non-brightness screen event',
+    () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async {
+            return {'type': 'screen', 'change': 'unlocked'};
+          });
+
+      await expectLater(platform.currentScreenBrightness(), throwsStateError);
+    },
+  );
+
+  test('currentThermal preserves unrelated platform errors', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (_) async {
+          throw PlatformException(code: 'internal', message: 'read failed');
+        });
+
+    await expectLater(
+      platform.currentThermal(),
+      throwsA(
+        isA<PlatformException>()
+            .having((error) => error.code, 'code', 'internal')
+            .having((error) => error.message, 'message', 'read failed'),
+      ),
+    );
+  });
+
+  test('event channel keeps listening after an invalid payload', () async {
+    const eventChannel = MethodChannel('flutter_system_events/events');
+    const codec = StandardMethodCodec();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(eventChannel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(eventChannel, null));
+    final platform = MethodChannelFlutterSystemEvents();
+    final result = platform.events.take(2).toList();
+
+    await messenger.handlePlatformMessage(
+      eventChannel.name,
+      codec.encodeSuccessEnvelope({'type': 'keyboard', 'visible': true}),
+      (_) {},
+    );
+    await messenger.handlePlatformMessage(
+      eventChannel.name,
+      codec.encodeSuccessEnvelope({'type': 'screenshot'}),
+      (_) {},
+    );
+
+    expect(await result, [isA<UnknownSystemEvent>(), isA<ScreenshotEvent>()]);
+    expect(calls, ['listen', 'cancel']);
+  });
+
   test('events converts native maps to system events', () async {
     final platform = MethodChannelFlutterSystemEvents();
     const eventChannel = EventChannel('flutter_system_events/events');
