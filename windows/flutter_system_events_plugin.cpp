@@ -19,6 +19,7 @@ namespace {
 constexpr char kMethodChannelName[] = "flutter_system_events";
 constexpr char kEventChannelName[] = "flutter_system_events/events";
 constexpr UINT kLocalDateCheckIntervalMs = 60000;
+constexpr UINT kMemoryCheckIntervalMs = 5000;
 
 // Power setting GUIDs defined by Win32.
 constexpr GUID kBatteryPercentageRemaining = {
@@ -140,6 +141,12 @@ bool BoolValue(const flutter::EncodableMap& map, const char* key) {
 
 }  // namespace
 
+bool RecordLowMemoryState(std::optional<bool>& previous, bool low_memory) {
+  const bool entered_low_memory = previous == false && low_memory;
+  previous = low_memory;
+  return entered_low_memory;
+}
+
 // static
 void FlutterSystemEventsPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows *registrar) {
@@ -173,6 +180,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
     : registrar_(registrar) {}
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
+  StopMemory();
   StopBattery();
   StopOrientation();
   StopTime();
@@ -196,6 +204,10 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     if (config_.battery) {
       StartBattery();
     }
+    StopMemory();
+    if (config_.memory) {
+      StartMemory();
+    }
     StopOrientation();
     if (config_.orientation) {
       StartOrientation();
@@ -217,6 +229,7 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
   } else if (method_call.method_name().compare("dispose") == 0) {
     StopNetwork();
     StopBattery();
+    StopMemory();
     StopOrientation();
     StopTime();
     StopWindowProc();
@@ -351,6 +364,62 @@ void FlutterSystemEventsPlugin::CheckBattery() {
   }
 }
 
+void FlutterSystemEventsPlugin::StartMemory() {
+  const HWND hwnd = TopLevelWindow();
+  if (hwnd == nullptr) {
+    return;
+  }
+  low_memory_notification_ =
+      CreateMemoryResourceNotification(LowMemoryResourceNotification);
+  if (low_memory_notification_ == nullptr) {
+    return;
+  }
+
+  BOOL low_memory = FALSE;
+  if (QueryMemoryResourceNotification(low_memory_notification_, &low_memory)) {
+    last_low_memory_ = low_memory != FALSE;
+  }
+
+  StartWindowProc();
+  if (SetTimer(hwnd, reinterpret_cast<UINT_PTR>(&memory_timer_window_),
+               kMemoryCheckIntervalMs, nullptr) != 0) {
+    memory_timer_window_ = hwnd;
+  }
+}
+
+void FlutterSystemEventsPlugin::StopMemory() {
+  if (memory_timer_window_ != nullptr) {
+    KillTimer(memory_timer_window_,
+              reinterpret_cast<UINT_PTR>(&memory_timer_window_));
+    memory_timer_window_ = nullptr;
+  }
+  if (low_memory_notification_ != nullptr) {
+    CloseHandle(low_memory_notification_);
+    low_memory_notification_ = nullptr;
+  }
+  last_low_memory_.reset();
+}
+
+void FlutterSystemEventsPlugin::CheckMemory() {
+  BOOL low_memory = FALSE;
+  if (low_memory_notification_ == nullptr ||
+      !QueryMemoryResourceNotification(low_memory_notification_, &low_memory) ||
+      !RecordLowMemoryState(last_low_memory_, low_memory != FALSE) || !events_) {
+    return;
+  }
+
+  MEMORYSTATUSEX memory_status{};
+  memory_status.dwLength = sizeof(memory_status);
+  const int level = GlobalMemoryStatusEx(&memory_status)
+                        ? static_cast<int>(memory_status.dwMemoryLoad)
+                        : -1;
+  events_->Success(flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("type"), flutter::EncodableValue("memory")},
+      {flutter::EncodableValue("state"), flutter::EncodableValue("low")},
+      {flutter::EncodableValue("level"), flutter::EncodableValue(level)},
+  }));
+}
+
 void FlutterSystemEventsPlugin::StartOrientation() {
   orientation_monitor_ =
       MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY);
@@ -450,7 +519,7 @@ void FlutterSystemEventsPlugin::StartWindowProc() {
 
 void FlutterSystemEventsPlugin::StopWindowProcIfUnused() {
   if (!config_.lifecycle && !config_.network && !config_.time &&
-      !config_.orientation && !config_.battery) {
+      !config_.orientation && !config_.battery && !config_.memory) {
     StopWindowProc();
   }
 }
@@ -491,9 +560,14 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
           wparam == reinterpret_cast<UINT_PTR>(this)) {
         CheckTime(false);
       }
+      if (hwnd == memory_timer_window_ &&
+          wparam == reinterpret_cast<UINT_PTR>(&memory_timer_window_)) {
+        CheckMemory();
+      }
       break;
     case WM_ACTIVATEAPP:
       CheckTime(false);
+      CheckMemory();
       if (config_.lifecycle) {
         EmitLifecycle(wparam ? "resumed" : "inactive");
       }
@@ -550,6 +624,7 @@ FlutterSystemEventsPlugin::ParseEventConfig(
   config.lifecycle = BoolValue(*map, "lifecycle");
   config.network = BoolValue(*map, "network");
   config.battery = BoolValue(*map, "battery");
+  config.memory = BoolValue(*map, "memory");
   config.time = BoolValue(*map, "time");
   config.orientation = BoolValue(*map, "orientation");
   return config;

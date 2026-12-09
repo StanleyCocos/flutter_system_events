@@ -15,6 +15,9 @@
 
 namespace flutter_system_events {
 
+// Records the native low-memory signal and returns whether it just became set.
+bool RecordLowMemoryState(std::optional<bool>& previous, bool low_memory);
+
 class FlutterSystemEventsPlugin : public flutter::Plugin {
  public:
   static void RegisterWithRegistrar(flutter::PluginRegistrarWindows *registrar);
@@ -49,6 +52,7 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
     bool lifecycle = true;
     bool network = true;
     bool battery = false;
+    bool memory = true;
     bool time = true;
     bool orientation = true;
   };
@@ -85,6 +89,9 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StartBattery();
   void StopBattery();
   void CheckBattery();
+  void StartMemory();
+  void StopMemory();
+  void CheckMemory();
   HWND TopLevelWindow() const;
   void StartOrientation();
   void StopOrientation();
@@ -112,6 +119,9 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   HPOWERNOTIFY battery_source_notification_ = nullptr;
   bool battery_monitoring_ = false;
   std::optional<flutter::EncodableValue> last_battery_event_;
+  HANDLE low_memory_notification_ = nullptr;
+  HWND memory_timer_window_ = nullptr;
+  std::optional<bool> last_low_memory_;
   HMONITOR orientation_monitor_ = nullptr;
   std::optional<std::string> last_orientation_;
   std::optional<int> last_local_date_;

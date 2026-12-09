@@ -364,6 +364,15 @@ TEST(FlutterSystemEventsPlugin, CurrentBatteryReturnsBatteryEvent) {
   EXPECT_TRUE(success);
 }
 
+TEST(FlutterSystemEventsPlugin, MemoryWarningRequiresTransitionToLowMemory) {
+  std::optional<bool> previous;
+  EXPECT_FALSE(RecordLowMemoryState(previous, true));
+  EXPECT_FALSE(RecordLowMemoryState(previous, true));
+  EXPECT_FALSE(RecordLowMemoryState(previous, false));
+  EXPECT_TRUE(RecordLowMemoryState(previous, true));
+  EXPECT_FALSE(RecordLowMemoryState(previous, true));
+}
+
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
   FlutterSystemEventsPlugin plugin;
   for (const char* method : {"currentThermal", "unknown"}) {

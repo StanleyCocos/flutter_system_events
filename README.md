@@ -213,6 +213,10 @@ Web
 
 `MemoryEvent`
 
+Windows checks its [low-memory resource notification](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-creatememoryresourcenotification)
+every five seconds and on app activation. It emits `low` when entering low
+memory. `level` is the current system memory load percentage, or `-1` if unavailable.
+
 Linux uses [`GMemoryMonitor`](https://docs.gtk.org/gio/iface.MemoryMonitor.html)
 on GLib 2.64 or later with an available desktop monitor backend. It forwards
 the native warning level as `level`, mapping levels below medium to `warning`
@@ -378,7 +382,7 @@ Apple
 | `KeyboardEvent` | Yes | Yes | No | No | In progress | Yes |
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `MemoryEvent` | Yes | Yes | In progress | In progress | GLib 2.64+ | In progress |
+| `MemoryEvent` | Yes | Yes | In progress | Yes | GLib 2.64+ | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
