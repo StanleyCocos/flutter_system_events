@@ -289,6 +289,51 @@ TEST(FlutterSystemEventsPlugin, TimeBroadcastRequiresEnabledListener) {
   EXPECT_EQ(recorded_events->events.size(), 1u);
 }
 
+TEST(FlutterSystemEventsPlugin, CurrentOrientationReturnsOrientationEvent) {
+  FlutterSystemEventsPlugin plugin;
+  bool success = false;
+
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>("currentOrientation",
+                                                  nullptr),
+      std::make_unique<flutter::MethodResultFunctions<>>(
+          [&success](const flutter::EncodableValue* result) {
+            success = true;
+            const auto* event = std::get_if<flutter::EncodableMap>(result);
+            ASSERT_NE(event, nullptr);
+            EXPECT_EQ(event->at(flutter::EncodableValue("type")),
+                      flutter::EncodableValue("orientation"));
+            const auto& orientation =
+                event->at(flutter::EncodableValue("orientation"));
+            EXPECT_TRUE(orientation == flutter::EncodableValue("portraitUp") ||
+                        orientation == flutter::EncodableValue("portraitDown") ||
+                        orientation == flutter::EncodableValue("landscapeLeft") ||
+                        orientation == flutter::EncodableValue("landscapeRight") ||
+                        orientation == flutter::EncodableValue("unknown"));
+          },
+          nullptr, nullptr));
+
+  EXPECT_TRUE(success);
+}
+
+TEST(FlutterSystemEventsPlugin, DisplayMessageDoesNotEmitUnchangedOrientation) {
+  FlutterSystemEventsPlugin plugin;
+  auto events = std::make_unique<RecordingEventSink>();
+  auto* recorded_events = events.get();
+  plugin.SetEventSink(std::move(events));
+  const flutter::EncodableMap arguments = {
+      {flutter::EncodableValue("orientation"), flutter::EncodableValue(true)},
+  };
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>(
+          "initialize", std::make_unique<flutter::EncodableValue>(arguments)),
+      std::make_unique<flutter::MethodResultFunctions<>>(nullptr, nullptr,
+                                                       nullptr));
+
+  plugin.HandleWindowProcForTest(nullptr, WM_DISPLAYCHANGE, 0, 0);
+  EXPECT_TRUE(recorded_events->events.empty());
+}
+
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
   FlutterSystemEventsPlugin plugin;
   for (const char* method : {"currentBattery", "currentThermal", "unknown"}) {

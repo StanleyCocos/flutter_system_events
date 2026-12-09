@@ -49,6 +49,7 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
     bool lifecycle = true;
     bool network = true;
     bool time = true;
+    bool orientation = true;
   };
 
   struct NetworkSnapshot {
@@ -81,6 +82,9 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StartNetwork();
   void StopNetwork();
   HWND TopLevelWindow() const;
+  void StartOrientation();
+  void StopOrientation();
+  void CheckOrientation(HWND hwnd, bool display_mode_changed);
   void StartTime();
   void StopTime();
   void CheckTime(bool clock_changed);
@@ -100,6 +104,8 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   std::optional<int> window_proc_id_;
   EventConfig config_;
   std::optional<NetworkSnapshot> last_network_snapshot_;
+  HMONITOR orientation_monitor_ = nullptr;
+  std::optional<std::string> last_orientation_;
   std::optional<int> last_local_date_;
   std::optional<TimeZoneSnapshot> last_time_zone_;
   HWND time_timer_window_ = nullptr;

@@ -35,6 +35,46 @@ flutter::EncodableValue NetworkEvent(bool online) {
   });
 }
 
+flutter::EncodableValue OrientationEvent(const std::string& orientation) {
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("type"), flutter::EncodableValue("orientation")},
+      {flutter::EncodableValue("orientation"),
+       flutter::EncodableValue(orientation)},
+  });
+}
+
+const char* ReadDisplayOrientation(HMONITOR monitor) {
+  MONITORINFOEXW monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (monitor == nullptr ||
+      !GetMonitorInfoW(monitor, reinterpret_cast<MONITORINFO*>(&monitor_info)) ||
+      !EnumDisplaySettingsW(monitor_info.szDevice, ENUM_CURRENT_SETTINGS,
+                            &mode) ||
+      mode.dmPelsWidth == 0 || mode.dmPelsHeight == 0) {
+    return "unknown";
+  }
+
+  // The dimensions in the active mode already include the panel rotation.
+  const bool portrait = mode.dmPelsHeight > mode.dmPelsWidth;
+  const DWORD rotation = (mode.dmFields & DM_DISPLAYORIENTATION) != 0
+                             ? mode.dmDisplayOrientation
+                             : DMDO_DEFAULT;
+  switch (rotation) {
+    case DMDO_DEFAULT:
+      return portrait ? "portraitUp" : "landscapeLeft";
+    case DMDO_90:
+      return portrait ? "portraitUp" : "landscapeRight";
+    case DMDO_180:
+      return portrait ? "portraitDown" : "landscapeRight";
+    case DMDO_270:
+      return portrait ? "portraitDown" : "landscapeLeft";
+    default:
+      return "unknown";
+  }
+}
+
 bool BoolValue(const flutter::EncodableMap& map, const char* key) {
   const auto enabled = map.find(flutter::EncodableValue(key));
   if (enabled == map.end()) {
@@ -80,6 +120,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
     : registrar_(registrar) {}
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
+  StopOrientation();
   StopTime();
   StopWindowProc();
 }
@@ -97,6 +138,10 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     } else {
       StopNetwork();
     }
+    StopOrientation();
+    if (config_.orientation) {
+      StartOrientation();
+    }
     StopTime();
     if (config_.time) {
       StartTime();
@@ -105,8 +150,12 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     result->Success();
   } else if (method_call.method_name().compare("currentNetwork") == 0) {
     result->Success(CurrentNetwork());
+  } else if (method_call.method_name().compare("currentOrientation") == 0) {
+    result->Success(OrientationEvent(ReadDisplayOrientation(
+        MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY))));
   } else if (method_call.method_name().compare("dispose") == 0) {
     StopNetwork();
+    StopOrientation();
     StopTime();
     StopWindowProc();
     result->Success();
@@ -200,6 +249,37 @@ HWND FlutterSystemEventsPlugin::TopLevelWindow() const {
                          : GetAncestor(view->GetNativeWindow(), GA_ROOT);
 }
 
+void FlutterSystemEventsPlugin::StartOrientation() {
+  orientation_monitor_ =
+      MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY);
+  last_orientation_ = ReadDisplayOrientation(orientation_monitor_);
+  StartWindowProc();
+}
+
+void FlutterSystemEventsPlugin::StopOrientation() {
+  orientation_monitor_ = nullptr;
+  last_orientation_.reset();
+}
+
+void FlutterSystemEventsPlugin::CheckOrientation(HWND hwnd,
+                                                 bool display_mode_changed) {
+  if (!last_orientation_) {
+    return;
+  }
+  const auto monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+  if (monitor == orientation_monitor_ && !display_mode_changed) {
+    return;
+  }
+  orientation_monitor_ = monitor;
+  const std::string orientation = ReadDisplayOrientation(monitor);
+  if (orientation != *last_orientation_ && orientation != "unknown") {
+    last_orientation_ = orientation;
+    if (events_) {
+      events_->Success(OrientationEvent(orientation));
+    }
+  }
+}
+
 void FlutterSystemEventsPlugin::StartTime() {
   last_local_date_ = CurrentLocalDate();
   last_time_zone_ = CurrentTimeZone();
@@ -267,7 +347,8 @@ void FlutterSystemEventsPlugin::StartWindowProc() {
 }
 
 void FlutterSystemEventsPlugin::StopWindowProcIfUnused() {
-  if (!config_.lifecycle && !config_.network && !config_.time) {
+  if (!config_.lifecycle && !config_.network && !config_.time &&
+      !config_.orientation) {
     StopWindowProc();
   }
 }
@@ -289,6 +370,12 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
   (void)lparam;
 
   switch (message) {
+    case WM_DISPLAYCHANGE:
+      CheckOrientation(hwnd, true);
+      break;
+    case WM_MOVE:
+      CheckOrientation(hwnd, false);
+      break;
     case WM_TIMECHANGE:
       CheckTime(true);
       break;
@@ -356,6 +443,7 @@ FlutterSystemEventsPlugin::ParseEventConfig(
   config.lifecycle = BoolValue(*map, "lifecycle");
   config.network = BoolValue(*map, "network");
   config.time = BoolValue(*map, "time");
+  config.orientation = BoolValue(*map, "orientation");
   return config;
 }
 

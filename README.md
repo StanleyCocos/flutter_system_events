@@ -239,6 +239,11 @@ macOS
 
 `OrientationEvent`
 
+Windows reads the display mode for the app window’s monitor, falling back to
+the primary monitor when no window is available. It checks for changes when the
+display mode changes or the window moves to another monitor. See
+[display orientation on Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/displaying-app-on-portrait-device).
+
 Android derives orientation from display rotation and emits when configuration
 changes. iOS listens to device orientation notifications. macOS derives
 orientation from the main screen geometry and emits when screen parameters
@@ -336,7 +341,7 @@ Apple
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | Yes | Yes | Yes | Yes | No | Yes |
 | `currentBattery()` | Yes | Yes | Yes | No | No | No |
-| `currentOrientation()` | Yes | Yes | Yes | No | No | No |
+| `currentOrientation()` | Yes | Yes | Yes | Yes | No | No |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
 
@@ -349,7 +354,7 @@ Apple
 | `NetworkEvent` | Yes | Yes | Yes | Yes | In progress | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | In progress | In progress | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
-| `OrientationEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
+| `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | In progress | In progress | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
