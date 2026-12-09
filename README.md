@@ -342,6 +342,11 @@ Apple
 
 `ScreenEvent`
 
+Web reports `unlocked` in secure contexts where the browser supports the
+[Idle Detection API](https://developer.chrome.com/docs/capabilities/web-apis/idle-detection)
+and the site already has the `idle-detection` permission. The plugin starts
+listening using the existing permission and does not request permission itself.
+
 Linux polls the kernel [backlight attributes](https://docs.kernel.org/gpu/backlight.html)
 once per second while listening when there is exactly one backlight device. It
 reports configured brightness and explicit off/on states when exposed by the
@@ -429,6 +434,6 @@ Apple
 | `BatteryEvent` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | Yes | Partial |
-| `ScreenEvent` | Yes | Partial | Partial | Partial | Partial | In progress |
+| `ScreenEvent` | Yes | Partial | Partial | Partial | Partial | Unlock only with permission |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |

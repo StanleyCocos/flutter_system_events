@@ -21,6 +21,7 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   var _listenerGeneration = 0;
   void Function()? _stopBattery;
   Timer? _timeTimer;
+  void Function()? _stopScreen;
 
   static void registerWith(Registrar registrar) {
     FlutterSystemEventsPlatform.instance = FlutterSystemEventsWeb();
@@ -82,6 +83,7 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
       unawaited(_observeBattery(generation));
     }
     if (config.time != null) _observeTime();
+    if (config.screen != null) unawaited(_observeScreen());
   }
 
   @override
@@ -93,6 +95,8 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
     _stopBattery = null;
     _timeTimer?.cancel();
     _timeTimer = null;
+    _stopScreen?.call();
+    _stopScreen = null;
     _keyboardVisible = false;
     _lastNetworkSnapshot = null;
     _viewportHeight = null;
@@ -121,6 +125,13 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
       throw UnsupportedError('The Screen Orientation API is unavailable.');
     }
     return OrientationEvent(orientation: _screenOrientation(screen));
+  }
+
+  @override
+  Future<ScreenEvent> currentScreenBrightness() async {
+    throw UnsupportedError(
+      'currentScreenBrightness() is not supported on Web.',
+    );
   }
 
   @override
@@ -202,8 +213,9 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
     var previous = _batteryEvent(manager);
     final onChange = (() {
       final event = _batteryEvent(manager);
-      if (event.level == previous.level && event.state == previous.state)
+      if (event.level == previous.level && event.state == previous.state) {
         return;
+      }
       previous = event;
       _controller.add(event);
     }).toJS;
@@ -284,6 +296,41 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   }
 
   String? _timeZone() => _DateTimeFormat().resolvedOptions().timeZone;
+
+  Future<void> _observeScreen() async {
+    if (_isSecureContext != true || _idleDetectorConstructor == null) return;
+
+    final detector = _IdleDetector();
+    final cancellation = _AbortController();
+    String? previous;
+    final onChange = (() {
+      final state = detector.screenState;
+      if (state == null) return;
+      final wasLocked = previous == 'locked';
+      previous = state;
+      if (wasLocked && state == 'unlocked') {
+        _controller.add(const ScreenEvent(change: ScreenChange.unlocked));
+      }
+    }).toJS;
+    detector.addEventListener('change', onChange);
+
+    void stop() {
+      detector.removeEventListener('change', onChange);
+      cancellation.abort();
+    }
+
+    _stopScreen = stop;
+    try {
+      // start() checks the existing idle-detection permission.
+      final options = JSObject()..['signal'] = cancellation.signal;
+      await detector.start(options).toDart;
+      if (identical(_stopScreen, stop)) previous ??= detector.screenState;
+    } on Object {
+      if (!identical(_stopScreen, stop)) return;
+      _stopScreen = null;
+      stop();
+    }
+  }
 }
 
 @JS('Intl')
@@ -309,11 +356,31 @@ extension type _BatteryNavigator(JSObject _) implements JSObject {
   external JSPromise<_BatteryManager> getBattery();
 }
 
-extension type _BatteryManager(JSObject _) implements JSObject {
+extension type _BatteryManager(JSObject _) implements _WebEventTarget {
   external double? get level;
   external bool? get charging;
+}
+
+extension type _WebEventTarget(JSObject _) implements JSObject {
   external void addEventListener(String type, JSFunction callback);
   external void removeEventListener(String type, JSFunction callback);
+}
+
+@JS('IdleDetector')
+external JSFunction? get _idleDetectorConstructor;
+
+@JS('IdleDetector')
+extension type _IdleDetector._(JSObject _) implements _WebEventTarget {
+  external _IdleDetector();
+  external String? get screenState;
+  external JSPromise<JSAny?> start(JSObject options);
+}
+
+@JS('AbortController')
+extension type _AbortController._(JSObject _) {
+  external _AbortController();
+  external JSObject get signal;
+  external void abort();
 }
 
 final class _NetworkSnapshot {

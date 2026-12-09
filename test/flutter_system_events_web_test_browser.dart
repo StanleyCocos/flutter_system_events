@@ -43,6 +43,14 @@ external void _defineProperty(
 external bool _deleteProperty(JSObject target, String property);
 
 @JS('EventTarget')
+external JSObject get _eventTargetConstructor;
+
+@JS('Proxy')
+extension type _BrowserProxy._(JSObject _) implements JSObject {
+  external _BrowserProxy(JSObject target, JSObject handler);
+}
+
+@JS('EventTarget')
 extension type _BrowserEventTarget._(JSObject _) implements JSObject {
   external _BrowserEventTarget();
   external bool dispatchEvent(_BrowserEvent event);
@@ -340,6 +348,97 @@ void main() {
     expect(events, hasLength(2));
   });
 
+  test(
+    'screen emits only unlock transitions and releases the detector',
+    () async {
+      final platform = FlutterSystemEventsWeb();
+      final events = <SystemEvent>[];
+      addTearDown(platform.dispose);
+      addTearDown(platform.events.listen(events.add).cancel);
+      final detector = _BrowserEventTarget();
+      var stopped = false;
+      void report(String state) {
+        detector
+          ..setProperty('screenState'.toJS, state.toJS)
+          ..dispatchEvent(_BrowserEvent('change'));
+      }
+
+      final start = ((JSObject options) {
+        final signal = options['signal'] as JSObject;
+        signal.callMethod<JSAny?>(
+          'addEventListener'.toJS,
+          'abort'.toJS,
+          (() {
+            stopped = true;
+          }).toJS,
+        );
+        report('unlocked');
+        return Future<JSAny?>.value().toJS;
+      }).toJS;
+      _installIdleDetector(detector, start);
+
+      await platform.initialize(
+        config: const SystemEventsConfig(screen: ScreenConfig()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isEmpty);
+
+      report('unlocked');
+      report('locked');
+      report('locked');
+      report('unlocked');
+      report('unlocked');
+      await Future<void>.delayed(Duration.zero);
+      expect(events.whereType<ScreenEvent>().map((event) => event.change), [
+        ScreenChange.unlocked,
+      ]);
+
+      await platform.initialize(config: const SystemEventsConfig());
+      expect(stopped, isTrue);
+      report('locked');
+      report('unlocked');
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(1));
+    },
+  );
+
+  test(
+    'screen observation does not persist after permission is denied',
+    () async {
+      final platform = FlutterSystemEventsWeb();
+      final events = <SystemEvent>[];
+      addTearDown(platform.dispose);
+      addTearDown(platform.events.listen(events.add).cancel);
+      final detector = _BrowserEventTarget();
+      var starts = 0;
+      _installIdleDetector(
+        detector,
+        ((JSObject _) {
+          starts++;
+          return Future<JSAny?>.error(StateError('NotAllowedError')).toJS;
+        }).toJS,
+      );
+
+      await platform.initialize(
+        config: const SystemEventsConfig(screen: ScreenConfig()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(starts, 1);
+
+      detector
+        ..setProperty('screenState'.toJS, 'locked'.toJS)
+        ..dispatchEvent(_BrowserEvent('change'))
+        ..setProperty('screenState'.toJS, 'unlocked'.toJS)
+        ..dispatchEvent(_BrowserEvent('change'));
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isEmpty);
+      await expectLater(
+        platform.currentScreenBrightness(),
+        throwsUnsupportedError,
+      );
+    },
+  );
+
   test('initialization can replace and dispose browser listeners', () async {
     final platform = FlutterSystemEventsWeb();
     final events = <SystemEvent>[];
@@ -434,6 +533,16 @@ void Function(Object?) _overrideBrowserProperty(
 ) {
   final set = _overrideJsValue(target, property);
   return (value) => set(value.jsify());
+}
+
+void _installIdleDetector(_BrowserEventTarget detector, JSFunction start) {
+  detector.setProperty('start'.toJS, start);
+  _overrideJsValue(_window, 'IdleDetector')(
+    _BrowserProxy(
+      _eventTargetConstructor,
+      JSObject()..setProperty('construct'.toJS, (() => detector).toJS),
+    ),
+  );
 }
 
 void Function(JSPromise<JSObject> Function()?) _overrideBrowserJsProperty(

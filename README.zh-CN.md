@@ -249,6 +249,8 @@ Android 监听系统时间、时区和日期广播。iOS 和 macOS 监听系统�
 
 `ScreenEvent`
 
+Web 在支持 [Idle Detection API](https://developer.chrome.com/docs/capabilities/web-apis/idle-detection) 的浏览器中，只在安全上下文且站点已取得 `idle-detection` 权限时上报 `unlocked`。插件使用已有权限，权限申请由宿主网页处理。
+
 Linux 在只有一个内核[背光设备](https://docs.kernel.org/gpu/backlight.html)时，每秒检查驱动公开的已配置亮度，以及明确的熄屏和亮屏状态。应用所在会话通过 [logind](https://www.freedesktop.org/software/systemd/man/org.freedesktop.login1.html) 记录为解锁时上报 `unlocked`。无法确定唯一可读取的背光设备时，亮度查询返回 `unavailable`。
 
 Windows 监听[当前会话的显示器电源](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids)和[解锁通知](https://learn.microsoft.com/en-us/windows/win32/termserv/wm-wtssession-change)，屏幕调暗仍视为亮屏。
@@ -307,7 +309,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `BatteryEvent` | 支持 | 支持 | 支持 | 支持 | UPower | 取决于浏览器 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | GTK 3.22+ | 取决于浏览器 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 部分支持 |
-| `ScreenEvent` | 支持 | 部分支持 | 部分支持 | 部分支持 | 部分支持 | 努力实现中 |
+| `ScreenEvent` | 支持 | 部分支持 | 部分支持 | 部分支持 | 部分支持 | 仅在授权后上报解锁 |
 | `ScreenshotEvent` | Android 14+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `ThermalEvent` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 
