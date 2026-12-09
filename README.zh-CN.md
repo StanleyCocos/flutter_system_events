@@ -151,6 +151,8 @@ Android 在全局布局变化时读取 App 窗口可见区域，当被遮挡高�
 
 `LifecycleEvent`
 
+Linux 监听 Flutter 视图所在的 GTK 窗口。激活为 `resumed`、可见但失焦为 `inactive`、隐藏或最小化为 `paused`、窗口销毁为 `detached`。
+
 Android 将当前 Activity 的 `Application.ActivityLifecycleCallbacks` 映射为 Dart 生命周期状态。iOS 使用 `UIApplication` 生命周期通知。macOS 和 Windows 使用应用或窗口激活、最小化、关闭事件。Web 使用页面可见性、焦点、失焦和卸载事件。
 
 Dart 状态是统一后的抽象，但各平台原生生命周期并不完全等价。例如 Windows 的 `paused` 表示窗口被最小化，而 iOS 的 `paused` 表示 App 进入后台。
@@ -271,7 +273,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | 事件 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `KeyboardEvent` | 支持 | 支持 | 不支持 | 不支持 | 努力实现中 | 支持 |
-| `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 支持 |
+| `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `MemoryEvent` | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `BatteryEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |

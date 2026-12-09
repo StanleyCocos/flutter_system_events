@@ -166,6 +166,10 @@ Web
 
 `LifecycleEvent`
 
+Linux observes the GTK window containing the Flutter view. An active window is
+`resumed`, an unfocused mapped window is `inactive`, a hidden or minimized
+window is `paused`, and destroying the window emits `detached`.
+
 Android maps `Application.ActivityLifecycleCallbacks` for the attached activity.
 iOS maps `UIApplication` lifecycle notifications. macOS and Windows map app or
 window activation/minimize/close events. Web maps page visibility, focus, blur,
@@ -354,7 +358,7 @@ Apple
 | Event | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `KeyboardEvent` | Yes | Yes | No | No | In progress | Yes |
-| `LifecycleEvent` | Yes | Yes | Yes | Yes | In progress | Yes |
+| `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | In progress | In progress | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |

@@ -42,6 +42,17 @@ TEST(FlutterSystemEventsPlugin, ReadsCurrentNetworkWithoutInitializing) {
       online ? "other" : "none");
 }
 
+TEST(FlutterSystemEventsPlugin, ClassifiesGtkWindowLifecycle) {
+  EXPECT_STREQ(flutter_system_events_linux_window_state(TRUE, FALSE, TRUE),
+               "resumed");
+  EXPECT_STREQ(flutter_system_events_linux_window_state(TRUE, FALSE, FALSE),
+               "inactive");
+  EXPECT_STREQ(flutter_system_events_linux_window_state(TRUE, TRUE, TRUE),
+               "paused");
+  EXPECT_STREQ(flutter_system_events_linux_window_state(FALSE, FALSE, TRUE),
+               "paused");
+}
+
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {
   g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
   for (const char *method :

@@ -11,6 +11,12 @@ struct _FlutterSystemEventsPlugin {
   // when the channel closes.
   FlEventChannel *event_channel;
   gboolean listening;
+  GtkWidget *view;  // Weak reference to the Flutter view.
+  gboolean lifecycle_enabled;
+  GtkWindow *lifecycle_window;  // Weak reference to the view's toplevel.
+  const gchar *lifecycle_state;
+  gulong hierarchy_handler;
+
   gboolean network_enabled;
   GNetworkMonitor *network_monitor;
   gulong network_handler;
@@ -61,7 +67,118 @@ static void network_changed_cb(GNetworkMonitor *monitor, gboolean online,
   }
 }
 
+const gchar *flutter_system_events_linux_window_state(gboolean mapped,
+                                                      gboolean minimized,
+                                                      gboolean active) {
+  if (!mapped || minimized) {
+    return "paused";
+  }
+  return active ? "resumed" : "inactive";
+}
+
+static void set_lifecycle_state(FlutterSystemEventsPlugin *self,
+                                const gchar *state) {
+  if (g_strcmp0(self->lifecycle_state, state) == 0) {
+    return;
+  }
+  const bool has_baseline = self->lifecycle_state != nullptr;
+  self->lifecycle_state = state;
+  if (has_baseline) {
+    FlValue *payload = event_payload("lifecycle");
+    fl_value_set_string_take(payload, "state", fl_value_new_string(state));
+    send_event(self, payload);
+  }
+}
+
+static void update_lifecycle_state(FlutterSystemEventsPlugin *self) {
+  GtkWidget *widget = GTK_WIDGET(self->lifecycle_window);
+  GdkWindow *window = gtk_widget_get_window(widget);
+  const bool minimized = window != nullptr && (gdk_window_get_state(window) &
+                                               GDK_WINDOW_STATE_ICONIFIED);
+  set_lifecycle_state(self, flutter_system_events_linux_window_state(
+                                gtk_widget_get_mapped(widget), minimized,
+                                gtk_window_is_active(self->lifecycle_window)));
+}
+
+static void lifecycle_mapping_cb(GtkWidget *widget,
+                                 FlutterSystemEventsPlugin *self) {
+  update_lifecycle_state(self);
+}
+
+static void lifecycle_activation_cb(GtkWindow *window, GParamSpec *param,
+                                    FlutterSystemEventsPlugin *self) {
+  update_lifecycle_state(self);
+}
+
+static gboolean lifecycle_window_state_cb(GtkWidget *widget,
+                                          GdkEventWindowState *event,
+                                          FlutterSystemEventsPlugin *self) {
+  set_lifecycle_state(self,
+                      flutter_system_events_linux_window_state(
+                          gtk_widget_get_mapped(widget),
+                          event->new_window_state & GDK_WINDOW_STATE_ICONIFIED,
+                          gtk_window_is_active(GTK_WINDOW(widget))));
+  return FALSE;
+}
+
+static void disconnect_lifecycle_window(FlutterSystemEventsPlugin *self) {
+  if (self->lifecycle_window != nullptr) {
+    g_signal_handlers_disconnect_by_data(self->lifecycle_window, self);
+    g_object_remove_weak_pointer(
+        G_OBJECT(self->lifecycle_window),
+        reinterpret_cast<gpointer *>(&self->lifecycle_window));
+    self->lifecycle_window = nullptr;
+  }
+}
+
+static void lifecycle_destroy_cb(GtkWidget *widget,
+                                 FlutterSystemEventsPlugin *self) {
+  set_lifecycle_state(self, "detached");
+  disconnect_lifecycle_window(self);
+}
+
+static void observe_lifecycle_window(FlutterSystemEventsPlugin *self) {
+  GtkWidget *toplevel = gtk_widget_get_toplevel(self->view);
+  GtkWindow *window =
+      GTK_IS_WINDOW(toplevel) && !gtk_widget_in_destruction(toplevel)
+          ? GTK_WINDOW(toplevel)
+          : nullptr;
+  if (self->lifecycle_window == window) {
+    return;
+  }
+  disconnect_lifecycle_window(self);
+  if (window == nullptr) {
+    set_lifecycle_state(self, "detached");
+    return;
+  }
+
+  self->lifecycle_window = window;
+  g_object_add_weak_pointer(
+      G_OBJECT(window), reinterpret_cast<gpointer *>(&self->lifecycle_window));
+  g_signal_connect(window, "notify::is-active",
+                   G_CALLBACK(lifecycle_activation_cb), self);
+  g_signal_connect_after(window, "map", G_CALLBACK(lifecycle_mapping_cb), self);
+  g_signal_connect_after(window, "unmap", G_CALLBACK(lifecycle_mapping_cb),
+                         self);
+  g_signal_connect(window, "window-state-event",
+                   G_CALLBACK(lifecycle_window_state_cb), self);
+  g_signal_connect(window, "destroy", G_CALLBACK(lifecycle_destroy_cb), self);
+  update_lifecycle_state(self);
+}
+
+static void lifecycle_hierarchy_cb(GtkWidget *widget, GtkWidget *old_toplevel,
+                                   FlutterSystemEventsPlugin *self) {
+  observe_lifecycle_window(self);
+}
+
 static void stop_observers(FlutterSystemEventsPlugin *self) {
+  if (self->hierarchy_handler != 0 && self->view != nullptr) {
+    g_signal_handler_disconnect(self->view, self->hierarchy_handler);
+  }
+  self->hierarchy_handler = 0;
+  disconnect_lifecycle_window(self);
+  self->lifecycle_state = nullptr;
+
   if (self->network_handler != 0) {
     g_signal_handler_disconnect(self->network_monitor, self->network_handler);
     self->network_handler = 0;
@@ -72,6 +189,13 @@ static void stop_observers(FlutterSystemEventsPlugin *self) {
 static void start_observers(FlutterSystemEventsPlugin *self) {
   if (!self->listening) {
     return;
+  }
+
+  if (self->lifecycle_enabled && self->view != nullptr) {
+    self->hierarchy_handler =
+        g_signal_connect(self->view, "hierarchy-changed",
+                         G_CALLBACK(lifecycle_hierarchy_cb), self);
+    observe_lifecycle_window(self);
   }
 
   if (self->network_enabled) {
@@ -89,11 +213,13 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     FlutterSystemEventsPlugin *self, const gchar *method, FlValue *args) {
   if (g_strcmp0(method, "initialize") == 0) {
     stop_observers(self);
+    self->lifecycle_enabled = is_enabled(args, "lifecycle", TRUE);
     self->network_enabled = is_enabled(args, "network", TRUE);
     start_observers(self);
     return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   }
   if (g_strcmp0(method, "dispose") == 0) {
+    self->lifecycle_enabled = FALSE;
     self->network_enabled = FALSE;
     stop_observers(self);
     return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
@@ -108,7 +234,13 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
 }
 
 static void flutter_system_events_plugin_dispose(GObject *object) {
-  stop_observers(FLUTTER_SYSTEM_EVENTS_PLUGIN(object));
+  auto *self = FLUTTER_SYSTEM_EVENTS_PLUGIN(object);
+  stop_observers(self);
+  if (self->view != nullptr) {
+    g_object_remove_weak_pointer(G_OBJECT(self->view),
+                                 reinterpret_cast<gpointer *>(&self->view));
+    self->view = nullptr;
+  }
   G_OBJECT_CLASS(flutter_system_events_plugin_parent_class)->dispose(object);
 }
 
@@ -160,6 +292,12 @@ void flutter_system_events_plugin_register_with_registrar(
     FlPluginRegistrar *registrar) {
   g_autoptr(FlutterSystemEventsPlugin) plugin = FLUTTER_SYSTEM_EVENTS_PLUGIN(
       g_object_new(flutter_system_events_plugin_get_type(), nullptr));
+  FlView *view = fl_plugin_registrar_get_view(registrar);
+  if (view != nullptr) {
+    plugin->view = GTK_WIDGET(view);
+    g_object_add_weak_pointer(G_OBJECT(view),
+                              reinterpret_cast<gpointer *>(&plugin->view));
+  }
   FlBinaryMessenger *messenger = fl_plugin_registrar_get_messenger(registrar);
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
