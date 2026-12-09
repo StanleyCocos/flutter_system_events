@@ -1,12 +1,16 @@
 package io.github.stanleycocos.flutter_system_events
 
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.PowerManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.mockito.Mockito
-import android.content.Intent
-import android.os.PowerManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 internal class FlutterSystemEventsPluginTest {
@@ -41,6 +45,71 @@ internal class FlutterSystemEventsPluginTest {
         plugin.onMethodCall(call, result)
 
         Mockito.verify(result).notImplemented()
+    }
+
+    @Test
+    fun currentStateQueries_handleAnUnattachedPlugin() {
+        val plugin = FlutterSystemEventsPlugin()
+        val unavailable = mapOf(
+            "currentNetwork" to "Network state unavailable.",
+            "currentBattery" to "Battery state unavailable.",
+            "currentScreenBrightness" to "Screen brightness unavailable.",
+            "currentThermal" to "Thermal state unavailable.",
+        )
+        for ((method, message) in unavailable) {
+            val result = Mockito.mock(MethodChannel.Result::class.java)
+            plugin.onMethodCall(MethodCall(method, null), result)
+            Mockito.verify(result).error("unavailable", message, null)
+        }
+
+        val result = Mockito.mock(MethodChannel.Result::class.java)
+        plugin.onMethodCall(MethodCall("currentOrientation", null), result)
+        Mockito.verify(result).success(mapOf("type" to "orientation", "orientation" to "unknown"))
+    }
+
+    @Test
+    fun networkEvent_reportsInternetCapabilityAndTransport() {
+        val manager = Mockito.mock(ConnectivityManager::class.java)
+        val capabilities = Mockito.mock(NetworkCapabilities::class.java)
+        assertEquals(mapOf("type" to "network", "online" to false, "networkType" to "none"), networkEvent(manager))
+
+        Mockito.`when`(manager.getNetworkCapabilities(null)).thenReturn(capabilities)
+        assertEquals(mapOf("type" to "network", "online" to false, "networkType" to "none"), networkEvent(manager))
+        Mockito.`when`(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)).thenReturn(true)
+
+        val transports = mapOf(
+            NetworkCapabilities.TRANSPORT_WIFI to "wifi",
+            NetworkCapabilities.TRANSPORT_CELLULAR to "cellular",
+            NetworkCapabilities.TRANSPORT_ETHERNET to "ethernet",
+            NetworkCapabilities.TRANSPORT_VPN to "other",
+        )
+        for ((transport, type) in transports) {
+            Mockito.`when`(capabilities.hasTransport(transport)).thenReturn(true)
+            assertEquals(mapOf("type" to "network", "online" to true, "networkType" to type), networkEvent(manager))
+            Mockito.`when`(capabilities.hasTransport(transport)).thenReturn(false)
+        }
+    }
+
+    @Test
+    fun batteryEvent_convertsStatusAndRawScale() {
+        val intent = Mockito.mock(Intent::class.java)
+        Mockito.`when`(intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)).thenReturn(3)
+        Mockito.`when`(intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)).thenReturn(4)
+        val statuses = listOf(
+            Triple(BatteryManager.BATTERY_STATUS_CHARGING, "charging", true),
+            Triple(BatteryManager.BATTERY_STATUS_DISCHARGING, "discharging", false),
+            Triple(BatteryManager.BATTERY_STATUS_NOT_CHARGING, "discharging", false),
+            Triple(BatteryManager.BATTERY_STATUS_FULL, "full", true),
+            Triple(BatteryManager.BATTERY_STATUS_UNKNOWN, "unknown", false),
+        )
+        for ((status, state, charging) in statuses) {
+            Mockito.`when`(intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN))
+                .thenReturn(status)
+            assertEquals(mapOf("type" to "battery", "level" to 75, "charging" to charging, "state" to state), batteryEvent(intent))
+        }
+
+        Mockito.`when`(intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)).thenReturn(0)
+        assertEquals(-1, batteryEvent(intent)["level"])
     }
 
     @Test
@@ -107,6 +176,9 @@ internal class FlutterSystemEventsPluginTest {
             NetworkSnapshot(mapOf("type" to "network", "online" to true, "networkType" to "wifi")),
             NetworkSnapshot(mapOf("type" to "network", "online" to true, "networkType" to "wifi")),
         )
+        val snapshot = NetworkSnapshot(online = true, networkType = "wifi")
+        assertNotEquals(snapshot, snapshot.copy(online = false))
+        assertNotEquals(snapshot, snapshot.copy(networkType = "cellular"))
     }
 
     @Test
@@ -115,6 +187,10 @@ internal class FlutterSystemEventsPluginTest {
             BatterySnapshot(mapOf("type" to "battery", "level" to 100, "charging" to true, "state" to "full")),
             BatterySnapshot(mapOf("type" to "battery", "level" to 100, "charging" to true, "state" to "full")),
         )
+        val snapshot = BatterySnapshot(level = 100, charging = true, state = "full")
+        assertNotEquals(snapshot, snapshot.copy(level = 99))
+        assertNotEquals(snapshot, snapshot.copy(charging = false))
+        assertNotEquals(snapshot, snapshot.copy(state = "charging"))
     }
 
     @Test
@@ -123,6 +199,7 @@ internal class FlutterSystemEventsPluginTest {
             ThermalSnapshot(mapOf("type" to "thermal", "state" to "nominal")),
             ThermalSnapshot(mapOf("type" to "thermal", "state" to "nominal")),
         )
+        assertNotEquals(ThermalSnapshot("nominal"), ThermalSnapshot("fair"))
     }
 
     @Test
@@ -168,6 +245,22 @@ internal class FlutterSystemEventsPluginTest {
         assertEquals(
             false,
             FlutterSystemEventsPlugin.EventConfig.from(mapOf("thermal" to false)).thermal,
+        )
+    }
+
+    @Test
+    fun eventConfig_distinguishesLegacyArgumentsFromExplicitFlags() {
+        val config = FlutterSystemEventsPlugin.EventConfig.Companion
+        assertEquals(config.legacy(), config.from(null))
+        assertEquals(config.legacy(), config.from("invalid"))
+        val disabled = config.from(emptyMap<String, Boolean>())
+        assertEquals(
+            FlutterSystemEventsPlugin.EventConfig(false, false, false, false, false, false, false, false, false, false),
+            disabled,
+        )
+        assertEquals(
+            disabled.copy(keyboard = true, memory = true, time = true, screen = true),
+            config.from(mapOf("keyboard" to true, "memory" to true, "time" to true, "screen" to true, "network" to "true")),
         )
     }
 
