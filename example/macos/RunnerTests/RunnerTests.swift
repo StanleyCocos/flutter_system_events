@@ -4,6 +4,65 @@ import XCTest
 @testable import flutter_system_events
 
 class RunnerTests: XCTestCase {
+  func testLifecycleNotificationsStopAfterReconfigurationAndDispose() {
+    let plugin = FlutterSystemEventsPlugin()
+    var states: [String] = []
+    XCTAssertNil(plugin.onListen(withArguments: nil) { value in
+      if let event = value as? [String: Any], let state = event["state"] as? String {
+        XCTAssertEqual(event["type"] as? String, "lifecycle")
+        states.append(state)
+      }
+    })
+    let enable = FlutterMethodCall(methodName: "initialize", arguments: ["lifecycle": true])
+    plugin.handle(enable) { XCTAssertNil($0) }
+    plugin.handle(enable) { XCTAssertNil($0) }
+
+    let notifications = NotificationCenter.default
+    notifications.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    notifications.post(name: NSApplication.willResignActiveNotification, object: nil)
+    notifications.post(name: NSApplication.didResignActiveNotification, object: nil)
+    notifications.post(name: NSApplication.willTerminateNotification, object: nil)
+    XCTAssertEqual(states, ["resumed", "inactive", "paused", "detached"])
+
+    plugin.handle(FlutterMethodCall(methodName: "initialize", arguments: ["lifecycle": false])) {
+      XCTAssertNil($0)
+    }
+    notifications.post(name: NSApplication.didResignActiveNotification, object: nil)
+    XCTAssertEqual(states.count, 4)
+
+    plugin.handle(enable) { XCTAssertNil($0) }
+    plugin.handle(FlutterMethodCall(methodName: "dispose", arguments: nil)) { XCTAssertNil($0) }
+    notifications.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    XCTAssertEqual(states.count, 4)
+  }
+
+  func testTimeNotificationsMapToReasonsAndStopAfterCancellation() {
+    let plugin = FlutterSystemEventsPlugin()
+    var reasons: [String] = []
+    plugin.handle(FlutterMethodCall(methodName: "initialize", arguments: ["time": true])) {
+      XCTAssertNil($0)
+    }
+    defer {
+      plugin.handle(FlutterMethodCall(methodName: "dispose", arguments: nil)) { XCTAssertNil($0) }
+    }
+    XCTAssertNil(plugin.onListen(withArguments: nil) { value in
+      if let event = value as? [String: Any], let reason = event["reason"] as? String {
+        XCTAssertEqual(event["type"] as? String, "time")
+        reasons.append(reason)
+      }
+    })
+
+    let notifications = NotificationCenter.default
+    notifications.post(name: .NSSystemClockDidChange, object: nil)
+    notifications.post(name: .NSSystemTimeZoneDidChange, object: nil)
+    notifications.post(name: .NSCalendarDayChanged, object: nil)
+    XCTAssertEqual(reasons, ["timeChanged", "timezoneChanged", "dateChanged"])
+
+    XCTAssertNil(plugin.onCancel(withArguments: nil))
+    notifications.post(name: .NSSystemClockDidChange, object: nil)
+    XCTAssertEqual(reasons.count, 3)
+  }
+
   func testInitialize() {
     let plugin = FlutterSystemEventsPlugin()
     let call = FlutterMethodCall(methodName: "initialize", arguments: [])
