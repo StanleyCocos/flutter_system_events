@@ -247,6 +247,48 @@ TEST(FlutterSystemEventsPlugin, WindowMessagesEmitLifecycleEventsWhenEnabled) {
   EXPECT_EQ(recorded_events->events.size(), states.size());
 }
 
+TEST(FlutterSystemEventsPlugin, TimeBroadcastRequiresEnabledListener) {
+  FlutterSystemEventsPlugin plugin;
+  auto events = std::make_unique<RecordingEventSink>();
+  auto* recorded_events = events.get();
+  plugin.SetEventSink(std::move(events));
+  const auto configure = [&plugin](bool enabled) {
+    const flutter::EncodableMap arguments = {
+        {flutter::EncodableValue("time"), flutter::EncodableValue(enabled)},
+    };
+    plugin.HandleMethodCall(
+        flutter::MethodCall<flutter::EncodableValue>(
+            "initialize", std::make_unique<flutter::EncodableValue>(arguments)),
+        std::make_unique<flutter::MethodResultFunctions<>>(nullptr, nullptr,
+                                                         nullptr));
+  };
+
+  configure(true);
+  plugin.HandleWindowProcForTest(nullptr, WM_SETTINGCHANGE, 0, 0);
+  ASSERT_TRUE(recorded_events->events.empty());
+  plugin.HandleWindowProcForTest(nullptr, WM_TIMECHANGE, 0, 0);
+  ASSERT_EQ(recorded_events->events.size(), 1u);
+  const auto* event =
+      std::get_if<flutter::EncodableMap>(&recorded_events->events.front());
+  ASSERT_NE(event, nullptr);
+  EXPECT_EQ(event->at(flutter::EncodableValue("type")),
+            flutter::EncodableValue("time"));
+  EXPECT_EQ(event->at(flutter::EncodableValue("reason")),
+            flutter::EncodableValue("timeChanged"));
+
+  configure(false);
+  plugin.HandleWindowProcForTest(nullptr, WM_TIMECHANGE, 0, 0);
+  EXPECT_EQ(recorded_events->events.size(), 1u);
+
+  configure(true);
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>("dispose", nullptr),
+      std::make_unique<flutter::MethodResultFunctions<>>(nullptr, nullptr,
+                                                       nullptr));
+  plugin.HandleWindowProcForTest(nullptr, WM_TIMECHANGE, 0, 0);
+  EXPECT_EQ(recorded_events->events.size(), 1u);
+}
+
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
   FlutterSystemEventsPlugin plugin;
   for (const char* method : {"currentBattery", "currentThermal", "unknown"}) {

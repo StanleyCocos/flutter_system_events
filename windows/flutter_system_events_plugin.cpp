@@ -17,6 +17,8 @@ namespace {
 
 constexpr char kMethodChannelName[] = "flutter_system_events";
 constexpr char kEventChannelName[] = "flutter_system_events/events";
+constexpr UINT kLocalDateCheckIntervalMs = 60000;
+
 flutter::EncodableValue LifecycleEvent(const char* state) {
   return flutter::EncodableValue(flutter::EncodableMap{
       {flutter::EncodableValue("type"), flutter::EncodableValue("lifecycle")},
@@ -78,6 +80,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
     : registrar_(registrar) {}
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
+  StopTime();
   StopWindowProc();
 }
 
@@ -94,12 +97,17 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     } else {
       StopNetwork();
     }
+    StopTime();
+    if (config_.time) {
+      StartTime();
+    }
     StopWindowProcIfUnused();
     result->Success();
   } else if (method_call.method_name().compare("currentNetwork") == 0) {
     result->Success(CurrentNetwork());
   } else if (method_call.method_name().compare("dispose") == 0) {
     StopNetwork();
+    StopTime();
     StopWindowProc();
     result->Success();
   } else {
@@ -159,6 +167,94 @@ void FlutterSystemEventsPlugin::EmitNetwork() {
   }
 }
 
+bool FlutterSystemEventsPlugin::TimeZoneSnapshot::operator==(
+    const TimeZoneSnapshot& other) const {
+  return name == other.name && bias == other.bias &&
+         standard_bias == other.standard_bias &&
+         daylight_bias == other.daylight_bias &&
+         dynamic_daylight_disabled == other.dynamic_daylight_disabled;
+}
+
+int FlutterSystemEventsPlugin::CurrentLocalDate() {
+  SYSTEMTIME local_time{};
+  GetLocalTime(&local_time);
+  return local_time.wYear * 10000 + local_time.wMonth * 100 + local_time.wDay;
+}
+
+std::optional<FlutterSystemEventsPlugin::TimeZoneSnapshot>
+FlutterSystemEventsPlugin::CurrentTimeZone() {
+  DYNAMIC_TIME_ZONE_INFORMATION time_zone{};
+  if (GetDynamicTimeZoneInformation(&time_zone) == TIME_ZONE_ID_INVALID) {
+    return std::nullopt;
+  }
+  return TimeZoneSnapshot{
+      time_zone.TimeZoneKeyName[0] != L'\0' ? time_zone.TimeZoneKeyName
+                                             : time_zone.StandardName,
+      time_zone.Bias, time_zone.StandardBias, time_zone.DaylightBias,
+      time_zone.DynamicDaylightTimeDisabled != FALSE};
+}
+
+HWND FlutterSystemEventsPlugin::TopLevelWindow() const {
+  auto* view = registrar_ == nullptr ? nullptr : registrar_->GetView();
+  return view == nullptr ? nullptr
+                         : GetAncestor(view->GetNativeWindow(), GA_ROOT);
+}
+
+void FlutterSystemEventsPlugin::StartTime() {
+  last_local_date_ = CurrentLocalDate();
+  last_time_zone_ = CurrentTimeZone();
+  StartWindowProc();
+  const HWND hwnd = TopLevelWindow();
+  if (hwnd != nullptr &&
+      SetTimer(hwnd, reinterpret_cast<UINT_PTR>(this), kLocalDateCheckIntervalMs,
+               nullptr) != 0) {
+    time_timer_window_ = hwnd;
+  }
+}
+
+void FlutterSystemEventsPlugin::StopTime() {
+  if (time_timer_window_ != nullptr) {
+    KillTimer(time_timer_window_, reinterpret_cast<UINT_PTR>(this));
+    time_timer_window_ = nullptr;
+  }
+  last_local_date_.reset();
+  last_time_zone_.reset();
+}
+
+void FlutterSystemEventsPlugin::CheckTime(bool clock_changed) {
+  if (!last_local_date_) {
+    return;
+  }
+  const int date = CurrentLocalDate();
+  const bool date_changed = date != *last_local_date_;
+  last_local_date_ = date;
+
+  auto time_zone = CurrentTimeZone();
+  const bool time_zone_changed =
+      time_zone && last_time_zone_ && !(*time_zone == *last_time_zone_);
+  if (time_zone) {
+    last_time_zone_ = std::move(time_zone);
+  }
+
+  if (time_zone_changed) {
+    EmitTime("timezoneChanged");
+  } else if (clock_changed) {
+    EmitTime("timeChanged");
+  }
+  if (date_changed) {
+    EmitTime("dateChanged");
+  }
+}
+
+void FlutterSystemEventsPlugin::EmitTime(const char* reason) {
+  if (events_) {
+    events_->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("type"), flutter::EncodableValue("time")},
+        {flutter::EncodableValue("reason"), flutter::EncodableValue(reason)},
+    }));
+  }
+}
+
 void FlutterSystemEventsPlugin::StartWindowProc() {
   if (registrar_ == nullptr || window_proc_id_.has_value()) {
     return;
@@ -171,7 +267,7 @@ void FlutterSystemEventsPlugin::StartWindowProc() {
 }
 
 void FlutterSystemEventsPlugin::StopWindowProcIfUnused() {
-  if (!config_.lifecycle && !config_.network) {
+  if (!config_.lifecycle && !config_.network && !config_.time) {
     StopWindowProc();
   }
 }
@@ -190,11 +286,20 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
     UINT message,
     WPARAM wparam,
     LPARAM lparam) {
-  (void)hwnd;
   (void)lparam;
 
   switch (message) {
+    case WM_TIMECHANGE:
+      CheckTime(true);
+      break;
+    case WM_TIMER:
+      if (hwnd == time_timer_window_ &&
+          wparam == reinterpret_cast<UINT_PTR>(this)) {
+        CheckTime(false);
+      }
+      break;
     case WM_ACTIVATEAPP:
+      CheckTime(false);
       if (config_.lifecycle) {
         EmitLifecycle(wparam ? "resumed" : "inactive");
       }
@@ -213,8 +318,10 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
         EmitLifecycle("detached");
       }
       break;
-    case WM_DEVICECHANGE:
     case WM_SETTINGCHANGE:
+      CheckTime(false);
+      [[fallthrough]];
+    case WM_DEVICECHANGE:
       if (config_.network) {
         EmitNetwork();
       }
@@ -248,6 +355,7 @@ FlutterSystemEventsPlugin::ParseEventConfig(
   config.keyboard = BoolValue(*map, "keyboard");
   config.lifecycle = BoolValue(*map, "lifecycle");
   config.network = BoolValue(*map, "network");
+  config.time = BoolValue(*map, "time");
   return config;
 }
 

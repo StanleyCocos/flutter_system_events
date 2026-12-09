@@ -48,6 +48,7 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
     bool keyboard = true;
     bool lifecycle = true;
     bool network = true;
+    bool time = true;
   };
 
   struct NetworkSnapshot {
@@ -62,6 +63,16 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
     }
   };
 
+  struct TimeZoneSnapshot {
+    std::wstring name;
+    LONG bias;
+    LONG standard_bias;
+    LONG daylight_bias;
+    bool dynamic_daylight_disabled;
+
+    bool operator==(const TimeZoneSnapshot& other) const;
+  };
+
   void EmitLifecycle(const char *state);
   flutter::EncodableValue CurrentNetwork();
   NetworkSnapshot CurrentNetworkSnapshot();
@@ -69,6 +80,13 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StartLifecycle();
   void StartNetwork();
   void StopNetwork();
+  HWND TopLevelWindow() const;
+  void StartTime();
+  void StopTime();
+  void CheckTime(bool clock_changed);
+  void EmitTime(const char* reason);
+  static int CurrentLocalDate();
+  static std::optional<TimeZoneSnapshot> CurrentTimeZone();
   void StartWindowProc();
   void StopWindowProcIfUnused();
   void StopWindowProc();
@@ -82,6 +100,9 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   std::optional<int> window_proc_id_;
   EventConfig config_;
   std::optional<NetworkSnapshot> last_network_snapshot_;
+  std::optional<int> last_local_date_;
+  std::optional<TimeZoneSnapshot> last_time_zone_;
+  HWND time_timer_window_ = nullptr;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> events_;
 };
 

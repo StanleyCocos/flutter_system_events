@@ -257,11 +257,15 @@ macOS
 
 `TimeEvent`
 
+Windows reports clock updates from `WM_TIMECHANGE`. It compares the configured
+time zone and local calendar date when relevant window messages arrive or once
+per minute while listening. The timer emits only detected changes. See
+[`WM_TIMECHANGE`](https://learn.microsoft.com/en-us/windows/win32/sysinfo/wm-timechange).
+
 Android listens to time, timezone, and date broadcasts. iOS and macOS listen to
 system time, timezone, and calendar-day notifications.
 
-This is not a timer. It only reports explicit system time/date/timezone changes
-that the OS exposes to apps.
+Time events report detected changes to the system clock, date, or time zone.
 
 Official docs: Android
 [`Intent.ACTION_TIME_CHANGED`](https://developer.android.com/reference/android/content/Intent#ACTION_TIME_CHANGED),
@@ -346,7 +350,7 @@ Apple
 | `MemoryEvent` | Yes | Yes | In progress | In progress | In progress | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
-| `TimeEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
+| `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | In progress | In progress | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |
