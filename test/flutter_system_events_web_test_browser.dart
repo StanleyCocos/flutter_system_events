@@ -1,11 +1,29 @@
 // ignore: deprecated_member_use
 import 'dart:html' as html;
-// ignore: deprecated_member_use
-import 'dart:js_util' as js;
+import 'dart:js_interop';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_system_events/flutter_system_events_platform_interface.dart';
 import 'package:flutter_system_events/flutter_system_events_web.dart';
+
+@JS('window')
+external JSObject get _window;
+
+@JS('navigator')
+external JSObject get _navigator;
+
+@JS('Object.getOwnPropertyDescriptor')
+external JSObject? _getOwnPropertyDescriptor(JSObject target, String property);
+
+@JS('Object.defineProperty')
+external void _defineProperty(
+  JSObject target,
+  String property,
+  JSObject descriptor,
+);
+
+@JS('Reflect.deleteProperty')
+external bool _deleteProperty(JSObject target, String property);
 
 void main() {
   test(
@@ -94,7 +112,7 @@ void main() {
     final events = <SystemEvent>[];
     addTearDown(platform.dispose);
     addTearDown(platform.events.listen(events.add).cancel);
-    final setHeight = _overrideBrowserProperty(html.window, 'innerHeight');
+    final setHeight = _overrideBrowserProperty(_window, 'innerHeight');
     setHeight(1000);
     await platform.initialize(
       config: const SystemEventsConfig(keyboard: KeyboardConfig()),
@@ -119,7 +137,7 @@ void main() {
     final events = <SystemEvent>[];
     addTearDown(platform.dispose);
     addTearDown(platform.events.listen(events.add).cancel);
-    final setOnline = _overrideBrowserProperty(html.window.navigator, 'onLine');
+    final setOnline = _overrideBrowserProperty(_navigator, 'onLine');
     setOnline(true);
     await platform.initialize(
       config: const SystemEventsConfig(network: NetworkConfig()),
@@ -144,30 +162,23 @@ void main() {
   });
 }
 
-void Function(Object) _overrideBrowserProperty(Object target, String property) {
-  final object = js.getProperty<Object>(js.globalThis, 'Object');
-  final descriptor = js.callMethod<Object?>(
-    object,
-    'getOwnPropertyDescriptor',
-    [target, property],
-  );
+void Function(Object) _overrideBrowserProperty(
+  JSObject target,
+  String property,
+) {
+  final descriptor = _getOwnPropertyDescriptor(target, property);
   addTearDown(() {
     if (descriptor == null) {
-      final reflect = js.getProperty<Object>(js.globalThis, 'Reflect');
-      js.callMethod<bool>(reflect, 'deleteProperty', [target, property]);
+      _deleteProperty(target, property);
     } else {
-      js.callMethod<Object>(object, 'defineProperty', [
-        target,
-        property,
-        descriptor,
-      ]);
+      _defineProperty(target, property, descriptor);
     }
   });
   return (value) {
-    js.callMethod<Object>(object, 'defineProperty', [
+    _defineProperty(
       target,
       property,
-      js.jsify({'value': value, 'configurable': true}),
-    ]);
+      {'value': value, 'configurable': true}.jsify() as JSObject,
+    );
   };
 }
