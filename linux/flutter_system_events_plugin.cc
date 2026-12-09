@@ -1,15 +1,8 @@
 #include "include/flutter_system_events/flutter_system_events_plugin.h"
 
 #include <flutter_linux/flutter_linux.h>
-#include <gtk/gtk.h>
-
-#include <cstring>
 
 #include "flutter_system_events_plugin_private.h"
-
-#define FLUTTER_SYSTEM_EVENTS_PLUGIN(obj) \
-  (G_TYPE_CHECK_INSTANCE_CAST((obj), flutter_system_events_plugin_get_type(), \
-                              FlutterSystemEventsPlugin))
 
 struct _FlutterSystemEventsPlugin {
   GObject parent_instance;
@@ -17,21 +10,13 @@ struct _FlutterSystemEventsPlugin {
 
 G_DEFINE_TYPE(FlutterSystemEventsPlugin, flutter_system_events_plugin, g_object_get_type())
 
-// Called when a method call is received from Flutter.
-static void flutter_system_events_plugin_handle_method_call(
-    FlutterSystemEventsPlugin* self,
-    FlMethodCall* method_call) {
-  g_autoptr(FlMethodResponse) response = nullptr;
-
-  const gchar* method = fl_method_call_get_name(method_call);
-
-  if (strcmp(method, "initialize") == 0 || strcmp(method, "dispose") == 0) {
-    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
-  } else {
-    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+FlMethodResponse* flutter_system_events_plugin_create_response(
+    const gchar* method) {
+  if (g_strcmp0(method, "initialize") == 0 ||
+      g_strcmp0(method, "dispose") == 0) {
+    return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   }
-
-  fl_method_call_respond(method_call, response, nullptr);
+  return FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
 }
 
 static void flutter_system_events_plugin_dispose(GObject* object) {
@@ -46,8 +31,10 @@ static void flutter_system_events_plugin_init(FlutterSystemEventsPlugin* self) {
 
 static void method_call_cb(FlMethodChannel* channel, FlMethodCall* method_call,
                            gpointer user_data) {
-  FlutterSystemEventsPlugin* plugin = FLUTTER_SYSTEM_EVENTS_PLUGIN(user_data);
-  flutter_system_events_plugin_handle_method_call(plugin, method_call);
+  g_autoptr(FlMethodResponse) response =
+      flutter_system_events_plugin_create_response(
+          fl_method_call_get_name(method_call));
+  fl_method_call_respond(method_call, response, nullptr);
 }
 
 void flutter_system_events_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
