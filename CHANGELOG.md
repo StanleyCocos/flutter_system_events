@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Windows docked touch keyboard events.
 - Added Linux clock, time zone, and local date events.
 - Added macOS memory pressure events.
 - Added Web battery events and `SystemEvents.currentBattery()` in supporting secure contexts.

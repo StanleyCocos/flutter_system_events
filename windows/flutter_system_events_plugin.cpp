@@ -5,11 +5,18 @@
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
 
+#include <inputpaneinterop.h>
+#include <roapi.h>
+#include <windows.ui.viewmanagement.h>
 #include <wininet.h>
+#include <wrl.h>
+#include <wrl/wrappers/corewrappers.h>
 #include <wtsapi32.h>
 
+#include <atomic>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
-
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -31,6 +38,31 @@ constexpr GUID kSessionDisplayStatus = {
     0x2b84c20e, 0xad23, 0x4ddf, {0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5}};
 constexpr GUID kAcDcPowerSource = {
     0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}};
+
+namespace view_management = ABI::Windows::UI::ViewManagement;
+namespace foundation = ABI::Windows::Foundation;
+using Microsoft::WRL::Callback;
+using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Wrappers::HStringReference;
+using InputPaneHandler = foundation::ITypedEventHandler<
+    view_management::InputPane*, view_management::InputPaneVisibilityEventArgs*>;
+
+constexpr float kHiddenInputPane = -1.0F;
+std::atomic<WPARAM> next_keyboard_token{0};
+
+UINT KeyboardMessage() {
+  static const UINT message =
+      RegisterWindowMessageW(L"flutter_system_events.input_pane");
+  return message;
+}
+
+void PostKeyboardHeight(HWND hwnd, WPARAM token, float height) {
+  // Post to Flutter's UI thread without retaining the plugin or a data pointer.
+  uint32_t bits = 0;
+  static_assert(sizeof(bits) == sizeof(height));
+  std::memcpy(&bits, &height, sizeof(bits));
+  PostMessageW(hwnd, KeyboardMessage(), token, static_cast<LPARAM>(bits));
+}
 
 flutter::EncodableValue LifecycleEvent(const char* state) {
   return flutter::EncodableValue(flutter::EncodableMap{
@@ -146,6 +178,38 @@ bool BoolValue(const flutter::EncodableMap& map, const char* key) {
 
 }  // namespace
 
+struct FlutterSystemEventsPlugin::KeyboardListener {
+  ~KeyboardListener() {
+    if (showing_token) {
+      pane->remove_Showing(*showing_token);
+    }
+    if (hiding_token) {
+      pane->remove_Hiding(*hiding_token);
+    }
+    pane.Reset();
+    if (initialized_apartment) {
+      RoUninitialize();
+    }
+  }
+
+  HWND hwnd = nullptr;
+  WPARAM message_token = 0;
+  bool initialized_apartment = false;
+  ComPtr<view_management::IInputPane> pane;
+  std::optional<EventRegistrationToken> showing_token;
+  std::optional<EventRegistrationToken> hiding_token;
+  float last_height = kHiddenInputPane;
+};
+
+flutter::EncodableValue KeyboardEventFromInputPaneHeight(float height) {
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("type"), flutter::EncodableValue("keyboard")},
+      {flutter::EncodableValue("visible"), flutter::EncodableValue(height >= 0)},
+      {flutter::EncodableValue("height"),
+       flutter::EncodableValue(height >= 0 ? static_cast<double>(height) : 0.0)},
+  });
+}
+
 bool RecordLowMemoryState(std::optional<bool>& previous, bool low_memory) {
   const bool entered_low_memory = previous == false && low_memory;
   previous = low_memory;
@@ -185,6 +249,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
     : registrar_(registrar) {}
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
+  StopKeyboard();
   StopScreen();
   StopMemory();
   StopBattery();
@@ -205,6 +270,10 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
       StartNetwork();
     } else {
       StopNetwork();
+    }
+    StopKeyboard();
+    if (config_.keyboard) {
+      StartKeyboard();
     }
     StopBattery();
     if (config_.battery) {
@@ -238,6 +307,7 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
         MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY))));
   } else if (method_call.method_name().compare("dispose") == 0) {
     StopNetwork();
+    StopKeyboard();
     StopBattery();
     StopMemory();
     StopScreen();
@@ -333,6 +403,90 @@ HWND FlutterSystemEventsPlugin::TopLevelWindow() const {
   auto* view = registrar_ == nullptr ? nullptr : registrar_->GetView();
   return view == nullptr ? nullptr
                          : GetAncestor(view->GetNativeWindow(), GA_ROOT);
+}
+
+void FlutterSystemEventsPlugin::StartKeyboard() {
+  const HWND hwnd = TopLevelWindow();
+  if (hwnd == nullptr || KeyboardMessage() == 0) {
+    return;
+  }
+
+  auto listener = std::make_unique<KeyboardListener>();
+  if (FAILED(RoInitialize(RO_INIT_SINGLETHREADED))) {
+    return;
+  }
+  listener->initialized_apartment = true;
+
+  ComPtr<IInputPaneInterop> interop;
+  if (FAILED(RoGetActivationFactory(
+          HStringReference(RuntimeClass_Windows_UI_ViewManagement_InputPane)
+              .Get(),
+          IID_PPV_ARGS(&interop))) ||
+      FAILED(interop->GetForWindow(hwnd, IID_PPV_ARGS(&listener->pane)))) {
+    return;
+  }
+
+  listener->hwnd = hwnd;
+  const WPARAM token = ++next_keyboard_token;
+  listener->message_token = token;
+  foundation::Rect rect{};
+  if (SUCCEEDED(listener->pane->get_OccludedRect(&rect)) && rect.Height > 0) {
+    listener->last_height = rect.Height;
+  }
+
+  const auto showing = Callback<InputPaneHandler>(
+      [hwnd, token](view_management::IInputPane*,
+                    view_management::IInputPaneVisibilityEventArgs* args) {
+        foundation::Rect occluded{};
+        if (args != nullptr && SUCCEEDED(args->get_OccludedRect(&occluded)) &&
+            std::isfinite(occluded.Height) && occluded.Height >= 0) {
+          PostKeyboardHeight(hwnd, token, occluded.Height);
+        }
+        return S_OK;
+      });
+  EventRegistrationToken showing_token{};
+  if (!showing ||
+      FAILED(listener->pane->add_Showing(showing.Get(), &showing_token))) {
+    return;
+  }
+  listener->showing_token = showing_token;
+
+  const auto hiding = Callback<InputPaneHandler>(
+      [hwnd, token](view_management::IInputPane*,
+                    view_management::IInputPaneVisibilityEventArgs*) {
+        PostKeyboardHeight(hwnd, token, kHiddenInputPane);
+        return S_OK;
+      });
+  EventRegistrationToken hiding_token{};
+  if (!hiding ||
+      FAILED(listener->pane->add_Hiding(hiding.Get(), &hiding_token))) {
+    return;
+  }
+  listener->hiding_token = hiding_token;
+
+  keyboard_listener_ = std::move(listener);
+  StartWindowProc();
+}
+
+void FlutterSystemEventsPlugin::StopKeyboard() {
+  keyboard_listener_.reset();
+}
+
+void FlutterSystemEventsPlugin::CheckKeyboard(WPARAM wparam, LPARAM lparam) {
+  if (!keyboard_listener_ || wparam != keyboard_listener_->message_token) {
+    return;
+  }
+  const auto bits = static_cast<uint32_t>(lparam);
+  float height = 0;
+  std::memcpy(&height, &bits, sizeof(height));
+  if (height == keyboard_listener_->last_height) {
+    return;
+  }
+  keyboard_listener_->last_height = height;
+
+  if (events_) {
+    events_->Success(KeyboardEventFromInputPaneHeight(height));
+  }
 }
 
 void FlutterSystemEventsPlugin::StartBattery() {
@@ -588,7 +742,7 @@ void FlutterSystemEventsPlugin::StartWindowProc() {
 void FlutterSystemEventsPlugin::StopWindowProcIfUnused() {
   if (!config_.lifecycle && !config_.network && !config_.time &&
       !config_.orientation && !config_.battery && !config_.memory &&
-      !config_.screen) {
+      !config_.screen && !keyboard_listener_) {
     StopWindowProc();
   }
 }
@@ -607,6 +761,16 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
     UINT message,
     WPARAM wparam,
     LPARAM lparam) {
+  if (keyboard_listener_ && hwnd == keyboard_listener_->hwnd) {
+    if (message == KeyboardMessage()) {
+      CheckKeyboard(wparam, lparam);
+      return std::nullopt;
+    }
+    if (message == WM_DESTROY) {
+      StopKeyboard();
+    }
+  }
+
   switch (message) {
     case WM_WTSSESSION_CHANGE:
       if (wparam == WTS_SESSION_UNLOCK) {

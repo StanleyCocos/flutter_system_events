@@ -410,6 +410,24 @@ TEST(FlutterSystemEventsPlugin, SessionUnlockRequiresEnabledScreenListener) {
   EXPECT_EQ(recorded_events->events.size(), 1u);
 }
 
+TEST(FlutterSystemEventsPlugin, KeyboardPayloadUsesInputPaneOcclusionInDips) {
+  const auto showing = KeyboardEventFromInputPaneHeight(142.5F);
+  const auto& event = std::get<flutter::EncodableMap>(showing);
+  EXPECT_EQ(event.at(flutter::EncodableValue("type")),
+            flutter::EncodableValue("keyboard"));
+  EXPECT_EQ(event.at(flutter::EncodableValue("visible")),
+            flutter::EncodableValue(true));
+  EXPECT_EQ(event.at(flutter::EncodableValue("height")),
+            flutter::EncodableValue(142.5));
+
+  const auto hiding = KeyboardEventFromInputPaneHeight(-1.0F);
+  const auto& hidden = std::get<flutter::EncodableMap>(hiding);
+  EXPECT_EQ(hidden.at(flutter::EncodableValue("visible")),
+            flutter::EncodableValue(false));
+  EXPECT_EQ(hidden.at(flutter::EncodableValue("height")),
+            flutter::EncodableValue(0.0));
+}
+
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
   FlutterSystemEventsPlugin plugin;
   for (const char* method : {"currentThermal", "unknown"}) {

@@ -140,7 +140,9 @@ SystemEvents.events.listen((event) {
 
 `KeyboardEvent`
 
-Android 在全局布局变化时读取 App 窗口可见区域，当被遮挡高度超过根视图高度的 15% 时认为键盘可见。iOS 监听 UIKit 键盘显示/隐藏通知。Web 通过视口高度变化推断键盘状态。macOS 和 Windows 不会上报初始键盘状态。
+Windows 10 1607 及以上版本通过 [IInputPaneInterop](https://learn.microsoft.com/en-us/windows/win32/api/inputpaneinterop/nf-inputpaneinterop-iinputpaneinterop-getforwindow) 监听应用窗口的停靠式触控键盘。高度表示窗口被键盘遮挡的区域，单位为逻辑像素。
+
+Android 在全局布局变化时读取 App 窗口可见区域，当被遮挡高度超过根视图高度的 15% 时认为键盘可见。iOS 监听 UIKit 键盘显示/隐藏通知。Web 通过视口高度变化推断键盘状态。
 
 键盘高度是 UI 层面的近似值。悬浮键盘、分裂键盘、硬件键盘、全屏输入模式和特殊窗口 inset 都可能让高度与真实输入区域不完全一致。
 
@@ -292,7 +294,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 
 | 事件 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
-| `KeyboardEvent` | 支持 | 支持 | 不支持 | 不支持 | 努力实现中 | 支持 |
+| `KeyboardEvent` | 支持 | 支持 | 不支持 | Windows 10 1607+ | 努力实现中 | 支持 |
 | `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `MemoryEvent` | 支持 | 支持 | 支持 | 支持 | GLib 2.64+ | 努力实现中 |

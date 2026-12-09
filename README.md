@@ -147,11 +147,14 @@ SystemEvents.events.listen((event) {
 
 `KeyboardEvent`
 
+On Windows 10 version 1607 or later, the app window listens to the docked
+touch input pane through [IInputPaneInterop](https://learn.microsoft.com/en-us/windows/win32/api/inputpaneinterop/nf-inputpaneinterop-iinputpaneinterop-getforwindow).
+The height is the part of the window covered by the pane, in logical pixels.
+
 Android reads the app window's visible frame during global layout changes and
 treats the keyboard as visible when the hidden area is more than 15% of the root
 view height. iOS listens to UIKit keyboard show/hide notifications. Web infers
-keyboard visibility from viewport resize events. macOS and Windows do not emit
-an initial keyboard state.
+keyboard visibility from viewport resize events.
 
 Keyboard height is a UI approximation. Floating keyboards, split keyboards,
 hardware keyboards, fullscreen input modes, and unusual window insets can make
@@ -402,7 +405,7 @@ Apple
 
 | Event | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
-| `KeyboardEvent` | Yes | Yes | No | No | In progress | Yes |
+| `KeyboardEvent` | Yes | Yes | No | Windows 10 1607+ | In progress | Yes |
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | Yes | Yes | GLib 2.64+ | In progress |

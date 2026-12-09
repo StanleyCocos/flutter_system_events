@@ -17,6 +17,7 @@ namespace flutter_system_events {
 
 // Records the native low-memory signal and returns whether it just became set.
 bool RecordLowMemoryState(std::optional<bool>& previous, bool low_memory);
+flutter::EncodableValue KeyboardEventFromInputPaneHeight(float height);
 
 class FlutterSystemEventsPlugin : public flutter::Plugin {
  public:
@@ -47,6 +48,8 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
                                                  LPARAM lparam);
 
  private:
+  struct KeyboardListener;
+
   struct EventConfig {
     bool keyboard = true;
     bool lifecycle = true;
@@ -87,6 +90,9 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StartLifecycle();
   void StartNetwork();
   void StopNetwork();
+  void StartKeyboard();
+  void StopKeyboard();
+  void CheckKeyboard(WPARAM wparam, LPARAM lparam);
   void StartBattery();
   void StopBattery();
   void CheckBattery();
@@ -120,6 +126,7 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   std::optional<int> window_proc_id_;
   EventConfig config_;
   std::optional<NetworkSnapshot> last_network_snapshot_;
+  std::unique_ptr<KeyboardListener> keyboard_listener_;
   HPOWERNOTIFY battery_level_notification_ = nullptr;
   HPOWERNOTIFY battery_source_notification_ = nullptr;
   bool battery_monitoring_ = false;
