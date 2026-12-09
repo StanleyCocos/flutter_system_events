@@ -5,15 +5,19 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 
+#include <flutter/encodable_value.h>
 #include <flutter/event_stream_handler.h>
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 
 namespace flutter_system_events {
+
+class WmiBrightnessWorker;
 
 // Records the native low-memory signal and returns whether it just became set.
 bool RecordLowMemoryState(std::optional<bool>& previous, bool low_memory);
@@ -103,6 +107,18 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StopScreen();
   void CheckDisplayPower(LPARAM lparam);
   void EmitScreen(const char* change);
+  void QueryScreenBrightness(
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  void HandleScreenBrightness(WPARAM token, LPARAM percent);
+  void CancelBrightnessQueries();
+  bool EnsureBrightnessHook(HWND hwnd);
+  void StopBrightnessIfUnused();
+  static LRESULT CALLBACK BrightnessWindowProc(HWND hwnd,
+                                               UINT message,
+                                               WPARAM wparam,
+                                               LPARAM lparam,
+                                               UINT_PTR subclass_id,
+                                               DWORD_PTR reference_data);
   HWND TopLevelWindow() const;
   void StartOrientation();
   void StopOrientation();
@@ -134,9 +150,16 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   HANDLE low_memory_notification_ = nullptr;
   HWND memory_timer_window_ = nullptr;
   std::optional<bool> last_low_memory_;
+  std::unique_ptr<WmiBrightnessWorker> brightness_worker_;
+  WPARAM brightness_monitor_token_ = 0;
+  HWND brightness_window_ = nullptr;
+  std::map<WPARAM,
+           std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>>
+      brightness_queries_;
   bool screen_monitoring_ = false;
   HPOWERNOTIFY display_power_notification_ = nullptr;
-  HWND session_notification_window_ = nullptr;
+  HWND screen_window_ = nullptr;
+  bool session_notification_registered_ = false;
   std::optional<bool> last_display_power_;
   HMONITOR orientation_monitor_ = nullptr;
   std::optional<std::string> last_orientation_;

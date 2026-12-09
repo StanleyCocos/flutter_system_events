@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Windows brightness events and `SystemEvents.currentScreenBrightness()` for supported WMI displays.
 - Added Web screen unlock events in supporting secure contexts with idle-detection permission.
 - Added Linux backlight brightness, panel power, and session unlock events.
 - Added Web local date and time-zone change events.

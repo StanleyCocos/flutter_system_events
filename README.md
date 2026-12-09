@@ -351,6 +351,12 @@ Apple
 
 `ScreenEvent`
 
+Windows uses [WMI monitor brightness](https://learn.microsoft.com/en-us/windows/win32/wmicoreprov/wmimonitorbrightness)
+when the provider identifies exactly one active brightness-capable display.
+It reports changes using [WMI brightness notifications](https://learn.microsoft.com/en-us/windows/win32/wmicoreprov/wmimonitorbrightnessevent).
+A brightness query returns `unavailable` if the hardware or provider cannot
+supply a single reading.
+
 Web reports `unlocked` in secure contexts where the browser supports the
 [Idle Detection API](https://developer.chrome.com/docs/capabilities/web-apis/idle-detection)
 and the site already has the `idle-detection` permission. The plugin starts
@@ -444,7 +450,7 @@ Apple
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `currentBattery()` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `currentOrientation()` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
-| `currentScreenBrightness()` | Yes | Yes | No | No | Single backlight | No |
+| `currentScreenBrightness()` | Yes | Yes | No | Single WMI display | Single backlight | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
 
 ## Platform support

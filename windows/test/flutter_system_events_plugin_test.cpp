@@ -428,6 +428,22 @@ TEST(FlutterSystemEventsPlugin, KeyboardPayloadUsesInputPaneOcclusionInDips) {
             flutter::EncodableValue(0.0));
 }
 
+TEST(FlutterSystemEventsPlugin, BrightnessQueryWithoutVideoProviderIsUnavailable) {
+  FlutterSystemEventsPlugin plugin;
+  bool unavailable = false;
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>("currentScreenBrightness",
+                                                  nullptr),
+      std::make_unique<flutter::MethodResultFunctions<>>(
+          nullptr,
+          [&unavailable](const std::string& code, const std::string& message,
+                         const flutter::EncodableValue*) {
+            unavailable = code == "unavailable";
+          },
+          nullptr));
+  EXPECT_TRUE(unavailable);
+}
+
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
   FlutterSystemEventsPlugin plugin;
   for (const char* method : {"currentThermal", "unknown"}) {

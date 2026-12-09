@@ -1,10 +1,13 @@
 #include "flutter_system_events_plugin.h"
 
+#include "wmi_brightness.h"
+
 #include <flutter/event_channel.h>
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 #include <flutter/standard_method_codec.h>
 
+#include <commctrl.h>
 #include <inputpaneinterop.h>
 #include <roapi.h>
 #include <windows.ui.viewmanagement.h>
@@ -49,6 +52,7 @@ using InputPaneHandler = foundation::ITypedEventHandler<
 
 constexpr float kHiddenInputPane = -1.0F;
 std::atomic<WPARAM> next_keyboard_token{0};
+std::atomic<WPARAM> next_brightness_token{0};
 
 UINT KeyboardMessage() {
   static const UINT message =
@@ -166,6 +170,15 @@ const char* ReadDisplayOrientation(HMONITOR monitor) {
   }
 }
 
+flutter::EncodableValue ScreenBrightnessEvent(int percent) {
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("type"), flutter::EncodableValue("screen")},
+      {flutter::EncodableValue("change"), flutter::EncodableValue("brightness")},
+      {flutter::EncodableValue("brightness"),
+       flutter::EncodableValue(static_cast<double>(percent) / 100.0)},
+  });
+}
+
 bool BoolValue(const flutter::EncodableMap& map, const char* key) {
   const auto enabled = map.find(flutter::EncodableValue(key));
   if (enabled == map.end()) {
@@ -250,6 +263,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
   StopKeyboard();
+  brightness_queries_.clear();
   StopScreen();
   StopMemory();
   StopBattery();
@@ -305,6 +319,9 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
   } else if (method_call.method_name().compare("currentOrientation") == 0) {
     result->Success(OrientationEvent(ReadDisplayOrientation(
         MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY))));
+  } else if (method_call.method_name().compare("currentScreenBrightness") ==
+             0) {
+    QueryScreenBrightness(std::move(result));
   } else if (method_call.method_name().compare("dispose") == 0) {
     StopNetwork();
     StopKeyboard();
@@ -313,6 +330,7 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     StopScreen();
     StopOrientation();
     StopTime();
+    CancelBrightnessQueries();
     StopWindowProc();
     result->Success();
   } else {
@@ -592,23 +610,34 @@ void FlutterSystemEventsPlugin::StartScreen() {
   if (hwnd != nullptr) {
     display_power_notification_ = RegisterPowerSettingNotification(
         hwnd, &kSessionDisplayStatus, DEVICE_NOTIFY_WINDOW_HANDLE);
-    if (WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION)) {
-      session_notification_window_ = hwnd;
+    screen_window_ = hwnd;
+    session_notification_registered_ =
+        WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) != FALSE;
+    if (EnsureBrightnessHook(hwnd)) {
+      brightness_monitor_token_ = ++next_brightness_token;
+      brightness_worker_->SetMonitor(
+          WmiBrightnessWorker::Request{hwnd, brightness_monitor_token_});
     }
   }
 }
 
 void FlutterSystemEventsPlugin::StopScreen() {
   screen_monitoring_ = false;
+  brightness_monitor_token_ = 0;
+  if (brightness_worker_) {
+    brightness_worker_->SetMonitor(std::nullopt);
+  }
   if (display_power_notification_ != nullptr) {
     UnregisterPowerSettingNotification(display_power_notification_);
     display_power_notification_ = nullptr;
   }
-  if (session_notification_window_ != nullptr) {
-    WTSUnRegisterSessionNotification(session_notification_window_);
-    session_notification_window_ = nullptr;
+  if (session_notification_registered_) {
+    WTSUnRegisterSessionNotification(screen_window_);
+    session_notification_registered_ = false;
   }
+  screen_window_ = nullptr;
   last_display_power_.reset();
+  StopBrightnessIfUnused();
 }
 
 void FlutterSystemEventsPlugin::CheckDisplayPower(LPARAM lparam) {
@@ -640,6 +669,102 @@ void FlutterSystemEventsPlugin::EmitScreen(const char* change) {
         {flutter::EncodableValue("change"), flutter::EncodableValue(change)},
     }));
   }
+}
+
+void FlutterSystemEventsPlugin::QueryScreenBrightness(
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const HWND hwnd = TopLevelWindow();
+  if (!EnsureBrightnessHook(hwnd)) {
+    result->Error("unavailable", "Windows display brightness is unavailable.");
+    return;
+  }
+  const WPARAM token = ++next_brightness_token;
+  brightness_queries_.emplace(token, std::move(result));
+  brightness_worker_->Read({hwnd, token});
+}
+
+void FlutterSystemEventsPlugin::HandleScreenBrightness(WPARAM token,
+                                                       LPARAM percent) {
+  const bool available = percent >= 0 && percent <= 100;
+  if (brightness_monitor_token_ != 0 && token == brightness_monitor_token_) {
+    if (available && events_) {
+      events_->Success(ScreenBrightnessEvent(static_cast<int>(percent)));
+    }
+    return;
+  }
+
+  auto query = brightness_queries_.extract(token);
+  if (!query.empty()) {
+    if (available) {
+      query.mapped()->Success(ScreenBrightnessEvent(static_cast<int>(percent)));
+    } else {
+      query.mapped()->Error(
+          "unavailable", "Windows display brightness is unavailable.");
+    }
+  }
+}
+
+void FlutterSystemEventsPlugin::CancelBrightnessQueries() {
+  if (brightness_worker_) {
+    brightness_worker_->CancelReads();
+  }
+  for (const auto& query : brightness_queries_) {
+    query.second->Error("unavailable", "The brightness query was cancelled.");
+  }
+  brightness_queries_.clear();
+  StopBrightnessIfUnused();
+}
+
+bool FlutterSystemEventsPlugin::EnsureBrightnessHook(HWND hwnd) {
+  if (hwnd == nullptr || WmiBrightnessWorker::Message() == 0) {
+    return false;
+  }
+  if (brightness_window_ != nullptr) {
+    return hwnd == brightness_window_;
+  }
+  if (!SetWindowSubclass(hwnd, BrightnessWindowProc,
+                         reinterpret_cast<UINT_PTR>(this),
+                         reinterpret_cast<DWORD_PTR>(this))) {
+    return false;
+  }
+  brightness_window_ = hwnd;
+  brightness_worker_ = std::make_unique<WmiBrightnessWorker>();
+  return true;
+}
+
+void FlutterSystemEventsPlugin::StopBrightnessIfUnused() {
+  if (brightness_monitor_token_ != 0 || !brightness_queries_.empty()) {
+    return;
+  }
+  if (brightness_window_ != nullptr) {
+    RemoveWindowSubclass(brightness_window_, BrightnessWindowProc,
+                         reinterpret_cast<UINT_PTR>(this));
+    brightness_window_ = nullptr;
+  }
+  brightness_worker_.reset();
+}
+
+LRESULT CALLBACK FlutterSystemEventsPlugin::BrightnessWindowProc(
+    HWND hwnd,
+    UINT message,
+    WPARAM wparam,
+    LPARAM lparam,
+    UINT_PTR subclass_id,
+    DWORD_PTR reference_data) {
+  auto* plugin = reinterpret_cast<FlutterSystemEventsPlugin*>(reference_data);
+  if (message == WmiBrightnessWorker::Message() &&
+      ((wparam != 0 && wparam == plugin->brightness_monitor_token_) ||
+       plugin->brightness_queries_.find(wparam) !=
+           plugin->brightness_queries_.end())) {
+    plugin->HandleScreenBrightness(wparam, lparam);
+    plugin->StopBrightnessIfUnused();
+    return 0;
+  }
+  if (message == WM_NCDESTROY) {
+    plugin->brightness_monitor_token_ = 0;
+    plugin->CancelBrightnessQueries();
+  }
+  return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
 void FlutterSystemEventsPlugin::StartOrientation() {
@@ -823,7 +948,7 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
       break;
     case WM_CLOSE:
     case WM_DESTROY:
-      if (message == WM_DESTROY && hwnd == session_notification_window_) {
+      if (message == WM_DESTROY && hwnd == screen_window_) {
         StopScreen();
       }
       if (config_.lifecycle) {
