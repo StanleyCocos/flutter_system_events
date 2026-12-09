@@ -110,7 +110,7 @@ jobs:
 
       - run: flutter build windows --debug
         working-directory: example
-      - run: cmake -S windows -B build/windows/x64 -Dinclude_flutter_system_events_tests=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - run: cmake -S windows -B build/windows/x64 -Dinclude_flutter_system_events_tests=ON '-DCMAKE_POLICY_VERSION_MINIMUM=3.5'
         working-directory: example
       - run: cmake --build build/windows/x64 --config Debug --target flutter_system_events_test
         working-directory: example
