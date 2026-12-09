@@ -414,6 +414,60 @@ void main() {
     );
   });
 
+  for (final type in SystemEventType.values) {
+    test('toggles only ${type.name}, preserving the original config', () {
+      const all = SystemEventsConfig.all();
+      final disabled = all.disabled(type);
+      final enabled = disabled.enabled(type);
+
+      for (final other in SystemEventType.values) {
+        expect(all.isEnabled(other), isTrue, reason: other.name);
+        expect(disabled.isEnabled(other), other != type, reason: other.name);
+        expect(enabled.isEnabled(other), isTrue, reason: other.name);
+      }
+      expect(disabled.toMap(), {...all.toMap(), type.name: false});
+      expect(enabled.toMap(), all.toMap());
+    });
+  }
+
+  test('decodes legacy numeric values into doubles', () {
+    final keyboard = SystemEvent.fromPayload({
+      'type': 'keyboard',
+      'visible': true,
+      'height': 128.5,
+    });
+    final brightness = SystemEvent.fromPayload({
+      'type': 'screen',
+      'change': 'brightness',
+      'brightness': 1,
+    });
+
+    expect(
+      keyboard,
+      isA<KeyboardEvent>().having((e) => e.height, 'height', 128.5),
+    );
+    expect(
+      brightness,
+      isA<ScreenEvent>().having((e) => e.brightness, 'brightness', 1.0),
+    );
+  });
+
+  test('keeps the original map and type when the payload is invalid', () {
+    final payload = {'type': 'network', 'online': true, 'networkType': null};
+
+    expect(
+      SystemEvent.fromPayload(payload),
+      isA<UnknownSystemEvent>()
+          .having((event) => event.rawPayload, 'rawPayload', same(payload))
+          .having((event) => event.rawType, 'rawType', 'network')
+          .having(
+            (event) => event.reason,
+            'reason',
+            startsWith('Invalid system event payload:'),
+          ),
+    );
+  });
+
   test('parses thermal event maps', () {
     for (final state in ThermalState.values) {
       final event = SystemEvent.fromMap({
