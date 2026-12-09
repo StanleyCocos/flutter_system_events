@@ -313,17 +313,17 @@ iOS
 `ThermalEvent`
 
 Android uses `PowerManager.OnThermalStatusChangedListener`, available on Android
-10+ (API 29+). iOS uses `ProcessInfo.thermalStateDidChangeNotification`.
+10+ (API 29+). iOS and macOS use `ProcessInfo.thermalStateDidChangeNotification`.
 Thermal streams emit changes only; use `currentThermal()` to read the current
 thermal state.
 
-Android 9 and earlier do not support this event. No Android or iOS permission is
-required. Android has more native thermal states than iOS, so some states are
-normalized into the shared Dart enum.
+Android 9 and earlier do not support this event. Android, iOS, and macOS do
+not require a permission. Android exposes more native thermal states than Apple
+platforms. The event uses the shared Dart enum.
 
 Official docs: Android
 [`PowerManager.OnThermalStatusChangedListener`](https://developer.android.com/reference/android/os/PowerManager.OnThermalStatusChangedListener),
-iOS
+Apple
 [`ProcessInfo.thermalStateDidChangeNotification`](https://developer.apple.com/documentation/foundation/processinfo/thermalstatedidchangenotification).
 
 ## Current value queries
@@ -334,7 +334,7 @@ iOS
 | `currentBattery()` | Yes | Yes | Yes | No | No | No |
 | `currentOrientation()` | Yes | Yes | Yes | No | No | No |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
-| `currentThermal()` | Android 10+ | Yes | No | No | No | No |
+| `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
 
 ## Platform support
 
@@ -349,4 +349,4 @@ iOS
 | `TimeEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | In progress | In progress | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
-| `ThermalEvent` | Android 10+ | Yes | No | No | No | No |
+| `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |

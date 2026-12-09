@@ -14,6 +14,8 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
   private var lastBatterySnapshot: BatterySnapshot?
   private var lastNetworkSnapshot: NetworkSnapshot?
   private var lastOrientationSnapshot: OrientationSnapshot?
+  private var lastThermalState: ProcessInfo.ThermalState?
+  var readThermalState = { ProcessInfo.processInfo.thermalState }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "flutter_system_events", binaryMessenger: registrar.messenger)
@@ -40,6 +42,8 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
       result(batteryEvent())
     case "currentOrientation":
       result(orientationEvent())
+    case "currentThermal":
+      result(thermalEvent(from: readThermalState()))
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -64,6 +68,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     if config.time { startTime() }
     if config.battery { startBattery() }
     if config.orientation { startOrientation() }
+    if config.thermal { startThermal() }
   }
 
   private func stopAll() {
@@ -74,11 +79,25 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     pathMonitor = nil
     lastNetworkSnapshot = nil
     lastOrientationSnapshot = nil
+    lastThermalState = nil
     currentNetworkMonitor?.cancel()
     currentNetworkMonitor = nil
   }
 
   private func startKeyboard() {}
+
+  private func startThermal() {
+    lastThermalState = readThermalState()
+    observers.append(NotificationCenter.default.addObserver(
+      forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      guard let self else { return }
+      let state = self.readThermalState()
+      guard state != self.lastThermalState else { return }
+      self.lastThermalState = state
+      self.events?(thermalEvent(from: state))
+    })
+  }
 
   private func startLifecycle() {
     observeLifecycle(NSApplication.didBecomeActiveNotification, state: "resumed")
@@ -209,8 +228,9 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     let time: Bool
     let battery: Bool
     let orientation: Bool
+    let thermal: Bool
 
-    static let legacy = EventConfig(keyboard: true, lifecycle: true, network: true, time: true, battery: false, orientation: true)
+    static let legacy = EventConfig(keyboard: true, lifecycle: true, network: true, time: true, battery: false, orientation: true, thermal: false)
 
     static func from(_ arguments: Any?) -> EventConfig {
       guard let map = arguments as? [String: Any] else { return legacy }
@@ -220,10 +240,23 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
         network: map["network"] as? Bool == true,
         time: map["time"] as? Bool == true,
         battery: map["battery"] as? Bool == true,
-        orientation: map["orientation"] as? Bool == true
+        orientation: map["orientation"] as? Bool == true,
+        thermal: map["thermal"] as? Bool == true
       )
     }
   }
+}
+
+private func thermalEvent(from state: ProcessInfo.ThermalState) -> [String: Any] {
+  let value: String
+  switch state {
+  case .nominal: value = "nominal"
+  case .fair: value = "fair"
+  case .serious: value = "serious"
+  case .critical: value = "critical"
+  @unknown default: value = "unknown"
+  }
+  return ["type": "thermal", "state": value]
 }
 
 func networkEvent(from path: NWPath) -> [String: Any] {

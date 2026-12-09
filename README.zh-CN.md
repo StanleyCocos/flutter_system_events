@@ -242,12 +242,12 @@ iOS 使用 `UIApplication.userDidTakeScreenshotNotification`。Android 使用 `A
 
 `ThermalEvent`
 
-Android 使用 `PowerManager.OnThermalStatusChangedListener`，仅 Android 10+（API 29+）可用。iOS 使用 `ProcessInfo.thermalStateDidChangeNotification`。热状态事件流只上报变化；请使用 `currentThermal()` 读取当前热状态。
+Android 使用 `PowerManager.OnThermalStatusChangedListener`，仅 Android 10+（API 29+）可用。iOS 和 macOS 使用 `ProcessInfo.thermalStateDidChangeNotification`。热状态事件流只上报变化；请使用 `currentThermal()` 读取当前热状态。
 
-Android 9 及以下不支持这个事件。Android 和 iOS 都不需要权限。Android 原生热状态比 iOS 更多，因此部分状态会归一化到统一的 Dart enum。
+Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权限。Android 原生热状态比 Apple 平台更多，事件统一使用同一个 Dart 枚举。
 
 官方文档：Android
-[`PowerManager.OnThermalStatusChangedListener`](https://developer.android.com/reference/android/os/PowerManager.OnThermalStatusChangedListener)，iOS
+[`PowerManager.OnThermalStatusChangedListener`](https://developer.android.com/reference/android/os/PowerManager.OnThermalStatusChangedListener)，Apple
 [`ProcessInfo.thermalStateDidChangeNotification`](https://developer.apple.com/documentation/foundation/processinfo/thermalstatedidchangenotification)。
 
 ## 当前状态查询
@@ -258,7 +258,7 @@ Android 9 及以下不支持这个事件。Android 和 iOS 都不需要权限。
 | `currentBattery()` | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 | `currentOrientation()` | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 | `currentScreenBrightness()` | 支持 | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
-| `currentThermal()` | Android 10+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| `currentThermal()` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 
 ## 平台支持
 
@@ -273,6 +273,6 @@ Android 9 及以下不支持这个事件。Android 和 iOS 都不需要权限。
 | `TimeEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `ScreenEvent` | 支持 | 部分支持 | 努力实现中 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `ScreenshotEvent` | Android 14+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
-| `ThermalEvent` | Android 10+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| `ThermalEvent` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 
 `ScreenEvent` 在 iOS 上支持解锁和亮度变化。

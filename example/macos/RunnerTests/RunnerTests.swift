@@ -4,6 +4,54 @@ import XCTest
 @testable import flutter_system_events
 
 class RunnerTests: XCTestCase {
+  func testCurrentThermalReportsThePlatformStateWithoutInitialization() {
+    let plugin = FlutterSystemEventsPlugin()
+    let received = expectation(description: "currentThermal returns")
+
+    plugin.handle(FlutterMethodCall(methodName: "currentThermal", arguments: nil)) { value in
+      let event = value as? [String: Any]
+      XCTAssertEqual(event?["type"] as? String, "thermal")
+      XCTAssertNotNil(event?["state"] as? String)
+      received.fulfill()
+    }
+
+    waitForExpectations(timeout: 1)
+  }
+
+  func testThermalOnlyEmitsChangesUntilDisabled() {
+    let plugin = FlutterSystemEventsPlugin()
+    var state = ProcessInfo.ThermalState.nominal
+    plugin.readThermalState = { state }
+    var states: [String] = []
+    XCTAssertNil(plugin.onListen(withArguments: nil) { value in
+      if let event = value as? [String: String], let state = event["state"] {
+        XCTAssertEqual(event["type"], "thermal")
+        states.append(state)
+      }
+    })
+    plugin.handle(FlutterMethodCall(methodName: "initialize", arguments: ["thermal": true])) {
+      XCTAssertNil($0)
+    }
+    let center = NotificationCenter.default
+    let notification = ProcessInfo.thermalStateDidChangeNotification
+    center.post(name: notification, object: nil)
+    XCTAssertTrue(states.isEmpty)
+
+    state = .fair
+    center.post(name: notification, object: nil)
+    center.post(name: notification, object: nil)
+    state = .serious
+    center.post(name: notification, object: nil)
+    XCTAssertEqual(states, ["fair", "serious"])
+
+    plugin.handle(FlutterMethodCall(methodName: "initialize", arguments: ["thermal": false])) {
+      XCTAssertNil($0)
+    }
+    state = .critical
+    center.post(name: notification, object: nil)
+    XCTAssertEqual(states, ["fair", "serious"])
+  }
+
   func testLifecycleNotificationsStopAfterReconfigurationAndDispose() {
     let plugin = FlutterSystemEventsPlugin()
     var states: [String] = []

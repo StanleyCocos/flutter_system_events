@@ -117,7 +117,7 @@ const _examplePages = [
   _ExamplePage(
     entry: 'Thermal',
     title: 'Thermal Event',
-    expectedTexts: ['state: -', 'count: 0'],
+    expectedTexts: ['Get current thermal', 'count: 0'],
   ),
 ];
 
