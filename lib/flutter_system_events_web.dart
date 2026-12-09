@@ -56,6 +56,20 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
         ..add(html.window.onOnline.listen((_) => _emitNetwork()))
         ..add(html.window.onOffline.listen((_) => _emitNetwork()));
     }
+    if (config.orientation != null) {
+      final screen = html.window.screen?.orientation;
+      if (screen != null) {
+        var previous = _screenOrientation(screen);
+        _subscriptions.add(
+          screen.onChange.listen((_) {
+            final orientation = _screenOrientation(screen);
+            if (orientation == previous) return;
+            previous = orientation;
+            _controller.add(OrientationEvent(orientation: orientation));
+          }),
+        );
+      }
+    }
   }
 
   @override
@@ -75,6 +89,15 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   @override
   Future<NetworkEvent> currentNetwork() async {
     return _networkEvent();
+  }
+
+  @override
+  Future<OrientationEvent> currentOrientation() async {
+    final screen = html.window.screen?.orientation;
+    if (screen == null) {
+      throw UnsupportedError('The Screen Orientation API is unavailable.');
+    }
+    return OrientationEvent(orientation: _screenOrientation(screen));
   }
 
   @override
@@ -132,6 +155,16 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
       online: online,
       networkType: online ? NetworkType.other : NetworkType.none,
     );
+  }
+
+  ScreenOrientation _screenOrientation(html.ScreenOrientation screen) {
+    return switch (screen.type) {
+      'portrait-primary' => ScreenOrientation.portraitUp,
+      'portrait-secondary' => ScreenOrientation.portraitDown,
+      'landscape-primary' => ScreenOrientation.landscapeLeft,
+      'landscape-secondary' => ScreenOrientation.landscapeRight,
+      _ => ScreenOrientation.unknown,
+    };
   }
 }
 

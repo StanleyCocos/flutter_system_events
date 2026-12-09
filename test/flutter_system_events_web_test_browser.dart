@@ -12,6 +12,12 @@ external JSObject get _window;
 @JS('navigator')
 external JSObject get _navigator;
 
+@JS('screen')
+external JSObject get _screen;
+
+@JS('screen.orientation')
+external JSObject get _screenOrientation;
+
 @JS('Object.getOwnPropertyDescriptor')
 external JSObject? _getOwnPropertyDescriptor(JSObject target, String property);
 
@@ -72,6 +78,70 @@ void main() {
     final platform = FlutterSystemEventsWeb();
 
     expect(platform.currentThermal(), throwsA(isA<UnsupportedError>()));
+  });
+
+  test(
+    'orientation queries and events use the screen orientation type',
+    () async {
+      final platform = FlutterSystemEventsWeb();
+      final events = <SystemEvent>[];
+      addTearDown(platform.dispose);
+      addTearDown(platform.events.listen(events.add).cancel);
+      final setType = _overrideBrowserProperty(_screenOrientation, 'type');
+      final screenOrientation = html.window.screen!.orientation!;
+      setType('portrait-primary');
+
+      expect(
+        (await platform.currentOrientation()).orientation,
+        ScreenOrientation.portraitUp,
+      );
+      await platform.initialize(
+        config: const SystemEventsConfig(orientation: OrientationConfig()),
+      );
+      screenOrientation.dispatchEvent(html.Event('change'));
+      for (final type in [
+        'landscape-primary',
+        'landscape-primary',
+        'landscape-secondary',
+        'portrait-secondary',
+        'unrecognized',
+      ]) {
+        setType(type);
+        screenOrientation.dispatchEvent(html.Event('change'));
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        events.whereType<OrientationEvent>().map((event) => event.orientation),
+        [
+          ScreenOrientation.landscapeLeft,
+          ScreenOrientation.landscapeRight,
+          ScreenOrientation.portraitDown,
+          ScreenOrientation.unknown,
+        ],
+      );
+
+      await platform.dispose();
+      setType('portrait-primary');
+      screenOrientation.dispatchEvent(html.Event('change'));
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(4));
+    },
+  );
+
+  test('orientation is unsupported when the screen API is missing', () async {
+    final platform = FlutterSystemEventsWeb();
+    final setOrientation = _overrideBrowserProperty(_screen, 'orientation');
+    setOrientation(null);
+    addTearDown(platform.dispose);
+
+    await platform.initialize(
+      config: const SystemEventsConfig(orientation: OrientationConfig()),
+    );
+    await expectLater(
+      platform.currentOrientation(),
+      throwsA(isA<UnsupportedError>()),
+    );
   });
 
   test('initialization can replace and dispose browser listeners', () async {
@@ -162,7 +232,7 @@ void main() {
   });
 }
 
-void Function(Object) _overrideBrowserProperty(
+void Function(Object?) _overrideBrowserProperty(
   JSObject target,
   String property,
 ) {

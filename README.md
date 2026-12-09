@@ -252,6 +252,12 @@ macOS
 
 `OrientationEvent`
 
+Web uses the [Screen Orientation API](https://developer.mozilla.org/en-US/docs/Web/API/Screen/orientation)
+where available. Primary and secondary landscape types map to `landscapeLeft`
+and `landscapeRight` by convention. These values follow the browser’s screen
+orientation and do not describe the direction of physical device rotation.
+`currentOrientation()` throws `UnsupportedError` if the API is unavailable.
+
 Windows reads the display mode for the app window’s monitor, falling back to
 the primary monitor when no window is available. It checks for changes when the
 display mode changes or the window moves to another monitor. See
@@ -354,7 +360,7 @@ Apple
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `currentBattery()` | Yes | Yes | Yes | No | No | No |
-| `currentOrientation()` | Yes | Yes | Yes | Yes | No | No |
+| `currentOrientation()` | Yes | Yes | Yes | Yes | No | Browser-dependent |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
 
@@ -367,7 +373,7 @@ Apple
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | In progress | GLib 2.64+ | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
-| `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
+| `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | In progress | In progress | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |

@@ -202,6 +202,8 @@ Android 读取 sticky `ACTION_BATTERY_CHANGED` 广播，并监听后续电池广
 
 `OrientationEvent`
 
+浏览器提供 [Screen Orientation API](https://developer.mozilla.org/en-US/docs/Web/API/Screen/orientation) 时支持方向监听和查询。横向的 primary 和 secondary 分别约定映射为 `landscapeLeft` 和 `landscapeRight`，表示浏览器报告的屏幕方向。API 不可用时 `currentOrientation()` 返回 `UnsupportedError`。
+
 Windows 读取应用窗口所在显示器的显示模式，窗口不可用时使用主显示器。显示模式变化或窗口移到另一台显示器时会检查方向。参见 [Windows 显示方向](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/displaying-app-on-portrait-device)。
 
 Android 根据 display rotation 推导方向，并在配置变化时触发。iOS 监听设备方向变化通知。macOS 根据主屏幕尺寸推导方向，并在屏幕参数变化时触发。
@@ -266,7 +268,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `currentBattery()` | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
-| `currentOrientation()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 不支持 |
+| `currentOrientation()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 取决于浏览器 |
 | `currentScreenBrightness()` | 支持 | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `currentThermal()` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
 
@@ -279,7 +281,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `MemoryEvent` | 支持 | 支持 | 努力实现中 | 努力实现中 | GLib 2.64+ | 努力实现中 |
 | `BatteryEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |
-| `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |
+| `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 取决于浏览器 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |
 | `ScreenEvent` | 支持 | 部分支持 | 努力实现中 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `ScreenshotEvent` | Android 14+ | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
