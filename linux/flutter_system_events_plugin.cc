@@ -2,6 +2,8 @@
 
 #include <flutter_linux/flutter_linux.h>
 
+#include <cmath>
+
 #include "flutter_system_events_plugin_private.h"
 #include "time_observer.h"
 
@@ -29,6 +31,11 @@ struct _FlutterSystemEventsPlugin {
   GdkScreen *orientation_screen;
   gulong orientation_monitors_handler;
 #endif
+
+  gboolean battery_enabled;
+  GCancellable *battery_request;
+  GDBusProxy *battery_proxy;
+  FlValue *battery_value;
 
   gboolean time_enabled;
   TimeObserver *time_observer;
@@ -372,6 +379,155 @@ static void start_orientation(FlutterSystemEventsPlugin *self) {
 }
 #endif
 
+static constexpr char kUPowerName[] = "org.freedesktop.UPower";
+static constexpr char kUPowerDisplayDevice[] =
+    "/org/freedesktop/UPower/devices/DisplayDevice";
+static constexpr char kUPowerDeviceInterface[] =
+    "org.freedesktop.UPower.Device";
+
+FlValue *flutter_system_events_linux_battery_payload(gboolean present,
+                                                     gdouble percentage,
+                                                     guint32 state) {
+  const gchar *status = "unknown";
+  if (present) {
+    switch (state) {
+      case 1:  // Charging.
+        status = "charging";
+        break;
+      case 2:  // Discharging.
+        status = "discharging";
+        break;
+      case 4:  // Fully charged.
+        status = "full";
+        break;
+    }
+  }
+  const int level = present && percentage >= 0 && percentage <= 100
+                        ? static_cast<int>(std::lround(percentage))
+                        : -1;
+  FlValue *payload = event_payload("battery");
+  fl_value_set_string_take(payload, "level", fl_value_new_int(level));
+  fl_value_set_string_take(payload, "state", fl_value_new_string(status));
+  fl_value_set_string_take(
+      payload, "charging",
+      fl_value_new_bool(present && (state == 1 || state == 4)));
+  return payload;
+}
+
+static FlValue *read_battery(GDBusProxy *proxy) {
+  g_autofree gchar *owner =
+      proxy != nullptr ? g_dbus_proxy_get_name_owner(proxy) : nullptr;
+  if (owner == nullptr) {
+    return flutter_system_events_linux_battery_payload(FALSE, -1, 0);
+  }
+
+  g_autoptr(GVariant) present =
+      g_dbus_proxy_get_cached_property(proxy, "IsPresent");
+  g_autoptr(GVariant) percentage =
+      g_dbus_proxy_get_cached_property(proxy, "Percentage");
+  g_autoptr(GVariant) state = g_dbus_proxy_get_cached_property(proxy, "State");
+  return flutter_system_events_linux_battery_payload(
+      present != nullptr &&
+          g_variant_is_of_type(present, G_VARIANT_TYPE_BOOLEAN) &&
+          g_variant_get_boolean(present),
+      percentage != nullptr &&
+              g_variant_is_of_type(percentage, G_VARIANT_TYPE_DOUBLE)
+          ? g_variant_get_double(percentage)
+          : -1,
+      state != nullptr && g_variant_is_of_type(state, G_VARIANT_TYPE_UINT32)
+          ? g_variant_get_uint32(state)
+          : 0);
+}
+
+static void new_battery_proxy(GCancellable *cancellable,
+                              GAsyncReadyCallback callback,
+                              gpointer user_data) {
+  g_dbus_proxy_new_for_bus(G_BUS_TYPE_SYSTEM, G_DBUS_PROXY_FLAGS_NONE, nullptr,
+                           kUPowerName, kUPowerDisplayDevice,
+                           kUPowerDeviceInterface, cancellable, callback,
+                           user_data);
+}
+
+static void current_battery_ready(GObject *source, GAsyncResult *result,
+                                  gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  g_autoptr(GDBusProxy) proxy =
+      g_dbus_proxy_new_for_bus_finish(result, nullptr);
+  g_autoptr(FlValue) payload = read_battery(proxy);
+  fl_method_call_respond_success(call, payload, nullptr);
+}
+
+static void update_battery(FlutterSystemEventsPlugin *self) {
+  g_autoptr(FlValue) payload = read_battery(self->battery_proxy);
+  if (!fl_value_equal(self->battery_value, payload)) {
+    fl_value_unref(self->battery_value);
+    self->battery_value = fl_value_ref(payload);
+    send_event(self, g_steal_pointer(&payload));
+  }
+}
+
+static void battery_properties_cb(GDBusProxy *proxy, GVariant *changed,
+                                  const gchar *const *invalidated,
+                                  FlutterSystemEventsPlugin *self) {
+  update_battery(self);
+}
+
+static void battery_owner_cb(GDBusProxy *proxy, GParamSpec *param,
+                             FlutterSystemEventsPlugin *self) {
+  update_battery(self);
+}
+
+struct BatteryRequest {
+  GWeakRef plugin;
+  GCancellable *cancellable;
+};
+
+static void battery_observer_ready(GObject *source, GAsyncResult *result,
+                                   gpointer user_data) {
+  auto *request = static_cast<BatteryRequest *>(user_data);
+  g_autoptr(FlutterSystemEventsPlugin) self =
+      FLUTTER_SYSTEM_EVENTS_PLUGIN(g_weak_ref_get(&request->plugin));
+  g_autoptr(GCancellable) cancellable = request->cancellable;
+  g_weak_ref_clear(&request->plugin);
+  g_free(request);
+
+  g_autoptr(GDBusProxy) proxy =
+      g_dbus_proxy_new_for_bus_finish(result, nullptr);
+  if (self == nullptr || self->battery_request != cancellable) {
+    return;
+  }
+  g_clear_object(&self->battery_request);
+  if (proxy == nullptr) {
+    return;
+  }
+  self->battery_proxy = G_DBUS_PROXY(g_steal_pointer(&proxy));
+  self->battery_value = read_battery(self->battery_proxy);
+  g_signal_connect(self->battery_proxy, "g-properties-changed",
+                   G_CALLBACK(battery_properties_cb), self);
+  g_signal_connect(self->battery_proxy, "notify::g-name-owner",
+                   G_CALLBACK(battery_owner_cb), self);
+}
+
+static void start_battery(FlutterSystemEventsPlugin *self) {
+  self->battery_request = g_cancellable_new();
+  auto *request = g_new0(BatteryRequest, 1);
+  g_weak_ref_init(&request->plugin, G_OBJECT(self));
+  request->cancellable = G_CANCELLABLE(g_object_ref(self->battery_request));
+  new_battery_proxy(self->battery_request, battery_observer_ready, request);
+}
+
+static void stop_battery(FlutterSystemEventsPlugin *self) {
+  if (self->battery_request != nullptr) {
+    g_cancellable_cancel(self->battery_request);
+    g_clear_object(&self->battery_request);
+  }
+  if (self->battery_proxy != nullptr) {
+    g_signal_handlers_disconnect_by_data(self->battery_proxy, self);
+    g_clear_object(&self->battery_proxy);
+  }
+  g_clear_pointer(&self->battery_value, fl_value_unref);
+}
+
 static void time_event_cb(const gchar *reason, gpointer user_data) {
   FlValue *payload = event_payload("time");
   fl_value_set_string_take(payload, "reason", fl_value_new_string(reason));
@@ -379,6 +535,7 @@ static void time_event_cb(const gchar *reason, gpointer user_data) {
 }
 
 static void stop_observers(FlutterSystemEventsPlugin *self) {
+  stop_battery(self);
   g_clear_pointer(&self->time_observer, time_observer_free);
 #if GTK_CHECK_VERSION(3, 22, 0)
   stop_orientation(self);
@@ -423,6 +580,10 @@ static void start_observers(FlutterSystemEventsPlugin *self) {
     observe_lifecycle_window(self);
   }
 
+  if (self->battery_enabled) {
+    start_battery(self);
+  }
+
   if (self->time_enabled) {
     self->time_observer = time_observer_new(time_event_cb, self);
   }
@@ -458,6 +619,7 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
 #endif
     self->network_enabled = is_enabled(args, "network", TRUE);
     self->time_enabled = is_enabled(args, "time", TRUE);
+    self->battery_enabled = is_enabled(args, "battery", FALSE);
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = is_enabled(args, "memory", TRUE);
 #endif
@@ -471,6 +633,7 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
 #endif
     self->network_enabled = FALSE;
     self->time_enabled = FALSE;
+    self->battery_enabled = FALSE;
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = FALSE;
 #endif
@@ -513,6 +676,16 @@ static void flutter_system_events_plugin_init(FlutterSystemEventsPlugin *self) {
 static void method_call_cb(FlMethodChannel *channel, FlMethodCall *method_call,
                            gpointer user_data) {
   auto *self = FLUTTER_SYSTEM_EVENTS_PLUGIN(user_data);
+  if (g_strcmp0(fl_method_call_get_name(method_call), "currentBattery") == 0) {
+    if (self->battery_proxy != nullptr) {
+      g_autoptr(FlValue) payload = read_battery(self->battery_proxy);
+      fl_method_call_respond_success(method_call, payload, nullptr);
+    } else {
+      new_battery_proxy(nullptr, current_battery_ready,
+                        g_object_ref(method_call));
+    }
+    return;
+  }
   g_autoptr(FlMethodResponse) response =
       flutter_system_events_plugin_create_response(
           self, fl_method_call_get_name(method_call),

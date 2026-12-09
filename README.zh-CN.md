@@ -197,6 +197,8 @@ Android 使用 `ComponentCallbacks2`，上报 `onLowMemory` 或 `onTrimMemory` �
 
 `BatteryEvent`
 
+Linux 使用 [UPower DisplayDevice](https://upower.freedesktop.org/docs/UPower.html) 查询和监听汇总电池状态。UPower 或电池数据不可用时，查询返回 `level=-1` 和 `state=unknown`。
+
 Web 在支持的浏览器和安全上下文中使用 [`Navigator.getBattery()`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/getBattery)，权限策略可能阻止读取。能力不可用时 `currentBattery()` 返回 `UnsupportedError`。浏览器无法提供真实数据时，可能按规范返回满电和已接通电源。
 
 Windows 通过 `GetSystemPowerStatus` 读取电池状态，并监听[系统电源消息](https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast-messages)。设备无电池或无法读取时返回 `level=-1` 和 `state=unknown`。
@@ -285,7 +287,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | 方法 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
-| `currentBattery()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 取决于浏览器 |
+| `currentBattery()` | 支持 | 支持 | 支持 | 支持 | UPower | 取决于浏览器 |
 | `currentOrientation()` | 支持 | 支持 | 支持 | 支持 | GTK 3.22+ | 取决于浏览器 |
 | `currentScreenBrightness()` | 支持 | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `currentThermal()` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
@@ -298,7 +300,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `MemoryEvent` | 支持 | 支持 | 支持 | 支持 | GLib 2.64+ | 努力实现中 |
-| `BatteryEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 取决于浏览器 |
+| `BatteryEvent` | 支持 | 支持 | 支持 | 支持 | UPower | 取决于浏览器 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | GTK 3.22+ | 取决于浏览器 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 努力实现中 |
 | `ScreenEvent` | 支持 | 部分支持 | 部分支持 | 部分支持 | 努力实现中 | 努力实现中 |

@@ -15,3 +15,7 @@ FlValue *flutter_system_events_linux_memory_payload(
 
 const gchar *flutter_system_events_linux_monitor_orientation(gint width,
                                                              gint height);
+
+FlValue *flutter_system_events_linux_battery_payload(gboolean present,
+                                                     gdouble percentage,
+                                                     guint32 state);

@@ -114,10 +114,40 @@ TEST(FlutterSystemEventsPlugin, SchedulesTheNextLocalDateAcrossDst) {
   EXPECT_EQ(g_date_time_difference(midnight, now), 23 * G_TIME_SPAN_HOUR);
 }
 
+TEST(FlutterSystemEventsPlugin, ConvertsUPowerDisplayBatteryState) {
+  struct Case {
+    bool present;
+    double percentage;
+    guint32 upower_state;
+    gint64 level;
+    const char *state;
+    bool charging;
+  };
+  const Case cases[] = {
+      {true, 24.6, 1, 25, "charging", true},
+      {true, 75.2, 2, 75, "discharging", false},
+      {true, 100, 4, 100, "full", true},
+      {true, 101, 5, -1, "unknown", false},
+      {false, 100, 4, -1, "unknown", false},
+  };
+  for (const auto &expected : cases) {
+    g_autoptr(FlValue) payload = flutter_system_events_linux_battery_payload(
+        expected.present, expected.percentage, expected.upower_state);
+    EXPECT_STREQ(fl_value_get_string(fl_value_lookup_string(payload, "type")),
+                 "battery");
+    EXPECT_EQ(fl_value_get_int(fl_value_lookup_string(payload, "level")),
+              expected.level);
+    EXPECT_STREQ(fl_value_get_string(fl_value_lookup_string(payload, "state")),
+                 expected.state);
+    EXPECT_EQ(fl_value_get_bool(fl_value_lookup_string(payload, "charging")),
+              expected.charging);
+  }
+}
+
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {
   g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
-  for (const char *method : {"currentBattery", "currentScreenBrightness",
-                             "currentThermal", "unknown"}) {
+  for (const char *method :
+       {"currentScreenBrightness", "currentThermal", "unknown"}) {
     g_autoptr(FlMethodResponse) response =
         flutter_system_events_plugin_create_response(plugin, method, nullptr);
     EXPECT_TRUE(FL_IS_METHOD_NOT_IMPLEMENTED_RESPONSE(response)) << method;

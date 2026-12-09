@@ -244,6 +244,10 @@ iOS
 
 `BatteryEvent`
 
+Linux uses the [UPower DisplayDevice](https://upower.freedesktop.org/docs/UPower.html)
+for aggregate battery status and change notifications. When UPower or a readable
+battery is unavailable, the query returns level `-1` and state `unknown`.
+
 Web uses [`Navigator.getBattery()`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/getBattery)
 in supporting browsers in a secure context. A permissions policy may block
 this feature. `currentBattery()` throws `UnsupportedError` when unavailable. A
@@ -396,7 +400,7 @@ Apple
 | Method | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `currentBattery()` | Yes | Yes | Yes | Yes | No | Browser-dependent |
+| `currentBattery()` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `currentOrientation()` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
@@ -409,7 +413,7 @@ Apple
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | Yes | Yes | GLib 2.64+ | In progress |
-| `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
+| `BatteryEvent` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | Yes | In progress |
 | `ScreenEvent` | Yes | Partial | Partial | Partial | In progress | In progress |
