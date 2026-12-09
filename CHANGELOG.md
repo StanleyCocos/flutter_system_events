@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Linux backlight brightness, panel power, and session unlock events.
 - Added Web local date and time-zone change events.
 - Added Linux battery events and `SystemEvents.currentBattery()` through UPower.
 - Added Windows docked touch keyboard events.

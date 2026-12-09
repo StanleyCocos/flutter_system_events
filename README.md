@@ -342,6 +342,13 @@ Apple
 
 `ScreenEvent`
 
+Linux polls the kernel [backlight attributes](https://docs.kernel.org/gpu/backlight.html)
+once per second while listening when there is exactly one backlight device. It
+reports configured brightness and explicit off/on states when exposed by the
+driver. It reports `unlocked` when [logind](https://www.freedesktop.org/software/systemd/man/org.freedesktop.login1.html)
+records that the app’s session became unlocked. Brightness queries return
+`unavailable` if a single readable device cannot be identified.
+
 Windows listens for [session display power](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids)
 and [session unlock](https://learn.microsoft.com/en-us/windows/win32/termserv/wm-wtssession-change)
 notifications. Screen dimming is treated as powered on.
@@ -408,7 +415,7 @@ Apple
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `currentBattery()` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `currentOrientation()` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
-| `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
+| `currentScreenBrightness()` | Yes | Yes | No | No | Single backlight | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
 
 ## Platform support
@@ -422,6 +429,6 @@ Apple
 | `BatteryEvent` | Yes | Yes | Yes | Yes | UPower | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | Yes | Partial |
-| `ScreenEvent` | Yes | Partial | Partial | Partial | In progress | In progress |
+| `ScreenEvent` | Yes | Partial | Partial | Partial | Partial | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |

@@ -14,6 +14,7 @@ set(PLUGIN_NAME "flutter_system_events_plugin")
 # Any new source files that you add to the plugin should be added here.
 list(APPEND PLUGIN_SOURCES
   "flutter_system_events_plugin.cc"
+  "screen_observer.cc"
   "time_observer.cc"
 )
 

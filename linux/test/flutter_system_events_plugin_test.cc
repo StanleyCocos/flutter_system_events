@@ -1,6 +1,8 @@
+#include <glib/gstdio.h>
 #include <gtest/gtest.h>
 
 #include "flutter_system_events_plugin_private.h"
+#include "screen_observer.h"
 #include "time_observer.h"
 
 namespace flutter_system_events {
@@ -144,10 +146,41 @@ TEST(FlutterSystemEventsPlugin, ConvertsUPowerDisplayBatteryState) {
   }
 }
 
+TEST(FlutterSystemEventsPlugin, ReadsAnUnambiguousLinuxBacklight) {
+  g_autofree gchar *root =
+      g_dir_make_tmp("flutter-backlight-test-XXXXXX", nullptr);
+  ASSERT_NE(root, nullptr);
+  g_autofree gchar *panel = g_build_filename(root, "panel", nullptr);
+  ASSERT_EQ(g_mkdir(panel, 0700), 0);
+  g_autofree gchar *brightness = g_build_filename(panel, "brightness", nullptr);
+  g_autofree gchar *maximum =
+      g_build_filename(panel, "max_brightness", nullptr);
+  g_autofree gchar *power = g_build_filename(panel, "bl_power", nullptr);
+  EXPECT_TRUE(g_file_set_contents(brightness, "15\n", -1, nullptr));
+  EXPECT_TRUE(g_file_set_contents(maximum, "60\n", -1, nullptr));
+  EXPECT_TRUE(g_file_set_contents(power, "4\n", -1, nullptr));
+  auto sample = read_linux_backlight(root);
+  EXPECT_DOUBLE_EQ(sample.brightness, 0.25);
+  EXPECT_EQ(sample.power, LinuxBacklightPower::kOff);
+  g_free(sample.device);
+  g_autofree gchar *second = g_build_filename(root, "second", nullptr);
+  EXPECT_EQ(g_mkdir(second, 0700), 0);
+  sample = read_linux_backlight(root);
+  EXPECT_LT(sample.brightness, 0);
+  EXPECT_EQ(sample.power, LinuxBacklightPower::kUnknown);
+  g_free(sample.device);
+
+  g_rmdir(second);
+  g_remove(brightness);
+  g_remove(maximum);
+  g_remove(power);
+  g_rmdir(panel);
+  g_rmdir(root);
+}
+
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {
   g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
-  for (const char *method :
-       {"currentScreenBrightness", "currentThermal", "unknown"}) {
+  for (const char *method : {"currentThermal", "unknown"}) {
     g_autoptr(FlMethodResponse) response =
         flutter_system_events_plugin_create_response(plugin, method, nullptr);
     EXPECT_TRUE(FL_IS_METHOD_NOT_IMPLEMENTED_RESPONSE(response)) << method;

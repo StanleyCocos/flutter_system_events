@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "flutter_system_events_plugin_private.h"
+#include "screen_observer.h"
 #include "time_observer.h"
 
 struct _FlutterSystemEventsPlugin {
@@ -36,6 +37,9 @@ struct _FlutterSystemEventsPlugin {
   GCancellable *battery_request;
   GDBusProxy *battery_proxy;
   FlValue *battery_value;
+
+  gboolean screen_enabled;
+  ScreenObserver *screen_observer;
 
   gboolean time_enabled;
   TimeObserver *time_observer;
@@ -528,6 +532,22 @@ static void stop_battery(FlutterSystemEventsPlugin *self) {
   g_clear_pointer(&self->battery_value, fl_value_unref);
 }
 
+static FlValue *screen_payload(const gchar *change, gdouble brightness) {
+  FlValue *payload = event_payload("screen");
+  fl_value_set_string_take(payload, "change", fl_value_new_string(change));
+  if (g_strcmp0(change, "brightness") == 0) {
+    fl_value_set_string_take(payload, "brightness",
+                             fl_value_new_float(brightness));
+  }
+  return payload;
+}
+
+static void screen_event_cb(const gchar *change, gdouble brightness,
+                            gpointer user_data) {
+  send_event(FLUTTER_SYSTEM_EVENTS_PLUGIN(user_data),
+             screen_payload(change, brightness));
+}
+
 static void time_event_cb(const gchar *reason, gpointer user_data) {
   FlValue *payload = event_payload("time");
   fl_value_set_string_take(payload, "reason", fl_value_new_string(reason));
@@ -536,6 +556,7 @@ static void time_event_cb(const gchar *reason, gpointer user_data) {
 
 static void stop_observers(FlutterSystemEventsPlugin *self) {
   stop_battery(self);
+  g_clear_pointer(&self->screen_observer, screen_observer_free);
   g_clear_pointer(&self->time_observer, time_observer_free);
 #if GTK_CHECK_VERSION(3, 22, 0)
   stop_orientation(self);
@@ -580,6 +601,10 @@ static void start_observers(FlutterSystemEventsPlugin *self) {
     observe_lifecycle_window(self);
   }
 
+  if (self->screen_enabled) {
+    self->screen_observer = screen_observer_new(screen_event_cb, self);
+  }
+
   if (self->battery_enabled) {
     start_battery(self);
   }
@@ -620,6 +645,7 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     self->network_enabled = is_enabled(args, "network", TRUE);
     self->time_enabled = is_enabled(args, "time", TRUE);
     self->battery_enabled = is_enabled(args, "battery", FALSE);
+    self->screen_enabled = is_enabled(args, "screen", TRUE);
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = is_enabled(args, "memory", TRUE);
 #endif
@@ -634,6 +660,7 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     self->network_enabled = FALSE;
     self->time_enabled = FALSE;
     self->battery_enabled = FALSE;
+    self->screen_enabled = FALSE;
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = FALSE;
 #endif
@@ -649,6 +676,17 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
   if (g_strcmp0(method, "currentOrientation") == 0) {
     g_autoptr(FlValue) payload =
         orientation_payload(read_orientation(self->view));
+    return FL_METHOD_RESPONSE(fl_method_success_response_new(payload));
+  }
+  if (g_strcmp0(method, "currentScreenBrightness") == 0) {
+    const LinuxBacklight sample = read_linux_backlight();
+    g_free(sample.device);
+    if (sample.brightness < 0) {
+      return FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "unavailable", "Screen brightness unavailable.", nullptr));
+    }
+    g_autoptr(FlValue) payload =
+        screen_payload("brightness", sample.brightness);
     return FL_METHOD_RESPONSE(fl_method_success_response_new(payload));
   }
   return FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
