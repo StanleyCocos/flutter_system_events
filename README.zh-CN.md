@@ -13,7 +13,7 @@
 
 ```yaml
 dependencies:
-  flutter_system_events: ^1.2.0
+  flutter_system_events: ^2.0.0
 ```
 
 ## API
@@ -44,7 +44,7 @@ await SystemEvents.currentScreenBrightness();
 await SystemEvents.currentThermal();
 ```
 
-### 迁移说明
+### 升级到 2.0.0
 
 事件流只上报变化。如果旧 UI 依赖 `network`、`battery`、`orientation` 或 `thermal`
 的首个事件初始化状态，请先用对应的 `current...()` API 读取当前值，再监听后续变化。
@@ -310,7 +310,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 
 ## 平台支持
 
-下表对应当前源码。[更新日志](CHANGELOG.md)的 Unreleased 小节列出尚未随版本发布的功能。
+下表对应当前源码。各版本的功能变更见[更新日志](CHANGELOG.md)。
 
 | 事件 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -16,7 +16,7 @@ without wiring several platform listeners yourself.
 
 ```yaml
 dependencies:
-  flutter_system_events: ^1.2.0
+  flutter_system_events: ^2.0.0
 ```
 
 ## API
@@ -47,7 +47,7 @@ await SystemEvents.currentScreenBrightness();
 await SystemEvents.currentThermal();
 ```
 
-### Migration note
+### Migrating to 2.0.0
 
 Event streams emit changes only. If existing UI code depended on the first
 `network`, `battery`, `orientation`, or `thermal` event to initialize state,
@@ -456,7 +456,7 @@ Apple
 ## Platform support
 
 The table describes this source tree. See the [changelog](CHANGELOG.md) for
-features listed under Unreleased.
+changes by release.
 
 | Event | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |

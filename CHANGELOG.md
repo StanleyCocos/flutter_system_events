@@ -1,29 +1,29 @@
-## Unreleased
+## 2.0.0
 
-- Added Windows brightness events and `SystemEvents.currentScreenBrightness()` for supported WMI displays.
-- Added Web screen unlock events in supporting secure contexts with idle-detection permission.
-- Added Linux backlight brightness, panel power, and session unlock events.
-- Added Web local date and time-zone change events.
-- Added Linux battery events and `SystemEvents.currentBattery()` through UPower.
-- Added Windows docked touch keyboard events.
-- Added Linux clock, time zone, and local date events.
-- Added macOS memory pressure events.
-- Added Web battery events and `SystemEvents.currentBattery()` in supporting secure contexts.
-- Added Windows screen power and session unlock events.
-- Added Linux display orientation events and `SystemEvents.currentOrientation()`.
-- Added Windows low-memory events.
-- Added Windows battery events and `SystemEvents.currentBattery()`.
-- Added macOS display sleep and wake events.
-- Added Web screen orientation events and `SystemEvents.currentOrientation()` in supporting browsers.
-- Added Linux low-memory notifications through GIO.
-- Added Linux lifecycle events for Flutter GTK windows.
-- Added Linux network events and `SystemEvents.currentNetwork()`.
-- Added Windows screen orientation events and `SystemEvents.currentOrientation()`.
-- Added Windows clock, time zone, and local date events.
-- Added macOS thermal events and `SystemEvents.currentThermal()`.
-- Changed event streams to emit changes only; use current value APIs to initialize UI state.
-- Added `SystemEvents.currentThermal()` on Android 10+ and iOS.
-- Normalized unsupported `currentThermal()` calls to `UnsupportedError` in Dart.
+### Breaking changes
+
+- Event streams now emit changes only. If your UI used the first network,
+  battery, orientation, or thermal event to initialize state, call the matching
+  `current...()` method where supported, then subscribe for changes. Initialize
+  keyboard visibility as hidden and update it from later events.
+
+### Platform support
+
+- Added `SystemEvents.currentThermal()` on Android 10+, iOS, and macOS. Calls on
+  unsupported platforms now throw `UnsupportedError`.
+- Added memory pressure, display sleep and wake, and thermal events on macOS.
+- Added docked touch keyboard, low-memory, battery, orientation, clock, local
+  date, time zone, screen power, and session unlock events on Windows. Added
+  brightness events and queries for a single supported WMI display, plus
+  current battery and orientation queries.
+- Added GTK window lifecycle, network, memory pressure, battery, orientation,
+  clock, local date, time zone, screen power, and session unlock events on
+  Linux. Added current network, UPower battery, and display orientation
+  queries, plus brightness events and queries for a single readable backlight.
+- Added orientation and battery events and queries on Web where the browser
+  provides the corresponding APIs. Added local date and time zone events, plus
+  screen unlock events in secure contexts with existing idle-detection
+  permission.
 
 ## 1.2.1
 
