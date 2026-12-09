@@ -203,5 +203,62 @@ TEST(FlutterSystemEventsPlugin, CurrentNetworkReturnsNetworkEvent) {
   EXPECT_TRUE(success);
 }
 
+TEST(FlutterSystemEventsPlugin, WindowMessagesEmitLifecycleEventsWhenEnabled) {
+  FlutterSystemEventsPlugin plugin;
+  auto events = std::make_unique<RecordingEventSink>();
+  auto* recorded_events = events.get();
+  plugin.SetEventSink(std::move(events));
+  const auto initialize = [&plugin](bool enabled) {
+    bool success = false;
+    flutter::EncodableMap arguments = {
+        {flutter::EncodableValue("lifecycle"), flutter::EncodableValue(enabled)},
+    };
+    plugin.HandleMethodCall(
+        flutter::MethodCall<flutter::EncodableValue>(
+            "initialize", std::make_unique<flutter::EncodableValue>(arguments)),
+        std::make_unique<flutter::MethodResultFunctions<>>(
+            [&success](const flutter::EncodableValue*) { success = true; },
+            nullptr, nullptr));
+    EXPECT_TRUE(success);
+  };
+
+  initialize(true);
+  plugin.HandleWindowProcForTest(nullptr, WM_ACTIVATEAPP, TRUE, 0);
+  plugin.HandleWindowProcForTest(nullptr, WM_ACTIVATEAPP, FALSE, 0);
+  plugin.HandleWindowProcForTest(nullptr, WM_SIZE, SIZE_RESTORED, 0);
+  plugin.HandleWindowProcForTest(nullptr, WM_SIZE, SIZE_MINIMIZED, 0);
+  plugin.HandleWindowProcForTest(nullptr, WM_CLOSE, 0, 0);
+
+  const std::vector<std::string> states = {"resumed", "inactive", "paused",
+                                           "detached"};
+  ASSERT_EQ(recorded_events->events.size(), states.size());
+  for (size_t i = 0; i < states.size(); ++i) {
+    const auto* event =
+        std::get_if<flutter::EncodableMap>(&recorded_events->events[i]);
+    ASSERT_NE(event, nullptr);
+    EXPECT_EQ(event->at(flutter::EncodableValue("type")),
+              flutter::EncodableValue("lifecycle"));
+    EXPECT_EQ(event->at(flutter::EncodableValue("state")),
+              flutter::EncodableValue(states[i]));
+  }
+
+  initialize(false);
+  plugin.HandleWindowProcForTest(nullptr, WM_ACTIVATEAPP, TRUE, 0);
+  EXPECT_EQ(recorded_events->events.size(), states.size());
+}
+
+TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
+  FlutterSystemEventsPlugin plugin;
+  for (const char* method : {"currentBattery", "currentThermal", "unknown"}) {
+    bool not_implemented = false;
+    plugin.HandleMethodCall(
+        flutter::MethodCall<flutter::EncodableValue>(
+            method, std::make_unique<flutter::EncodableValue>()),
+        std::make_unique<flutter::MethodResultFunctions<>>(
+            nullptr, nullptr, [&not_implemented]() { not_implemented = true; }));
+    EXPECT_TRUE(not_implemented) << method;
+  }
+}
+
 }  // namespace test
 }  // namespace flutter_system_events
