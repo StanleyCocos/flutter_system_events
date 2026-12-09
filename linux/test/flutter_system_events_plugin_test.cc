@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "flutter_system_events_plugin_private.h"
+#include "time_observer.h"
 
 namespace flutter_system_events {
 namespace test {
@@ -95,6 +96,22 @@ TEST(FlutterSystemEventsPlugin, ReadsOrientationWithoutInitializing) {
   EXPECT_STREQ(
       fl_value_get_string(fl_value_lookup_string(payload, "orientation")),
       "unknown");
+}
+
+TEST(FlutterSystemEventsPlugin, SchedulesTheNextLocalDateAcrossDst) {
+#if GLIB_CHECK_VERSION(2, 68, 0)
+  g_autoptr(GTimeZone) zone = g_time_zone_new_identifier("Europe/Berlin");
+#else
+  g_autoptr(GTimeZone) zone = g_time_zone_new("Europe/Berlin");
+#endif
+  ASSERT_NE(zone, nullptr);
+  g_autoptr(GDateTime) now = g_date_time_new(zone, 2026, 3, 29, 0, 0, 0);
+  g_autoptr(GDateTime) midnight =
+      flutter_system_events_linux_next_midnight(now, zone);
+  ASSERT_NE(midnight, nullptr);
+  EXPECT_EQ(g_date_time_get_day_of_month(midnight), 30);
+  EXPECT_EQ(g_date_time_get_hour(midnight), 0);
+  EXPECT_EQ(g_date_time_difference(midnight, now), 23 * G_TIME_SPAN_HOUR);
 }
 
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {

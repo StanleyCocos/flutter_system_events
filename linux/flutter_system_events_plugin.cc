@@ -3,6 +3,7 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter_system_events_plugin_private.h"
+#include "time_observer.h"
 
 struct _FlutterSystemEventsPlugin {
   GObject parent_instance;
@@ -28,6 +29,9 @@ struct _FlutterSystemEventsPlugin {
   GdkScreen *orientation_screen;
   gulong orientation_monitors_handler;
 #endif
+
+  gboolean time_enabled;
+  TimeObserver *time_observer;
 
   gboolean network_enabled;
   GNetworkMonitor *network_monitor;
@@ -368,7 +372,14 @@ static void start_orientation(FlutterSystemEventsPlugin *self) {
 }
 #endif
 
+static void time_event_cb(const gchar *reason, gpointer user_data) {
+  FlValue *payload = event_payload("time");
+  fl_value_set_string_take(payload, "reason", fl_value_new_string(reason));
+  send_event(FLUTTER_SYSTEM_EVENTS_PLUGIN(user_data), payload);
+}
+
 static void stop_observers(FlutterSystemEventsPlugin *self) {
+  g_clear_pointer(&self->time_observer, time_observer_free);
 #if GTK_CHECK_VERSION(3, 22, 0)
   stop_orientation(self);
 #endif
@@ -412,6 +423,10 @@ static void start_observers(FlutterSystemEventsPlugin *self) {
     observe_lifecycle_window(self);
   }
 
+  if (self->time_enabled) {
+    self->time_observer = time_observer_new(time_event_cb, self);
+  }
+
   if (self->network_enabled) {
     self->network_monitor =
         G_NETWORK_MONITOR(g_object_ref(g_network_monitor_get_default()));
@@ -442,6 +457,7 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     self->orientation_enabled = is_enabled(args, "orientation", TRUE);
 #endif
     self->network_enabled = is_enabled(args, "network", TRUE);
+    self->time_enabled = is_enabled(args, "time", TRUE);
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = is_enabled(args, "memory", TRUE);
 #endif
@@ -454,6 +470,7 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     self->orientation_enabled = FALSE;
 #endif
     self->network_enabled = FALSE;
+    self->time_enabled = FALSE;
 #if GLIB_CHECK_VERSION(2, 64, 0)
     self->memory_enabled = FALSE;
 #endif
