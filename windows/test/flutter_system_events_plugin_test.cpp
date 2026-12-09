@@ -2,6 +2,7 @@
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <gtest/gtest.h>
+#include <windows.h>
 #include <wtsapi32.h>
 
 #include <memory>
