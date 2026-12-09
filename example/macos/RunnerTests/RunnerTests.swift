@@ -4,6 +4,19 @@ import XCTest
 @testable import flutter_system_events
 
 class RunnerTests: XCTestCase {
+  func testMemoryPressurePayloadUsesNativeSeverityAndIgnoresRecovery() {
+    XCTAssertNil(memoryPressureEvent(.normal))
+    XCTAssertEqual(memoryPressureEvent(.warning)?["type"] as? String, "memory")
+    XCTAssertEqual(memoryPressureEvent(.warning)?["state"] as? String, "warning")
+    XCTAssertEqual(memoryPressureEvent(.warning)?["level"] as? Int,
+                   Int(DispatchSource.MemoryPressureEvent.warning.rawValue))
+
+    let pressure: DispatchSource.MemoryPressureEvent = [.warning, .critical]
+    XCTAssertEqual(memoryPressureEvent(pressure)?["state"] as? String, "low")
+    XCTAssertEqual(memoryPressureEvent(pressure)?["level"] as? Int,
+                   Int(DispatchSource.MemoryPressureEvent.critical.rawValue))
+  }
+
   func testScreenSleepAndWakeAreObservedOnlyWhileEnabled() {
     let plugin = FlutterSystemEventsPlugin()
     var changes: [String] = []

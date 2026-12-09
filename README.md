@@ -213,6 +213,10 @@ Web
 
 `MemoryEvent`
 
+macOS observes a [Dispatch memory pressure source](https://developer.apple.com/documentation/dispatch/dispatch_source_type_memorypressure).
+It maps the native warning level to `warning` and critical pressure to `low`.
+`level` is the corresponding native flag value.
+
 Windows checks its [low-memory resource notification](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-creatememoryresourcenotification)
 every five seconds and on app activation. It emits `low` when entering low
 memory. `level` is the current system memory load percentage, or `-1` if unavailable.
@@ -224,7 +228,7 @@ and medium or above to `low`.
 
 Android uses `ComponentCallbacks2` and reports `onLowMemory` or `onTrimMemory`
 with the native trim level. iOS listens to the system memory warning
-notification. Other platforms do not currently emit memory pressure events.
+notification.
 
 Memory events are hints. The plugin reports pressure; your app decides what can
 be released safely. The meaning of `level` is platform-specific and should not
@@ -396,7 +400,7 @@ Apple
 | `KeyboardEvent` | Yes | Yes | No | No | In progress | Yes |
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `MemoryEvent` | Yes | Yes | In progress | Yes | GLib 2.64+ | In progress |
+| `MemoryEvent` | Yes | Yes | Yes | Yes | GLib 2.64+ | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |

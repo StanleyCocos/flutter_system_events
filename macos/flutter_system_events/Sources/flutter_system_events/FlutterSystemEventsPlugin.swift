@@ -7,6 +7,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
   private var events: FlutterEventSink?
   private var observers: [NSObjectProtocol] = []
   private var screenObservers: [NSObjectProtocol] = []
+  private var memoryPressureSource: DispatchSourceMemoryPressure?
   private var powerSourceRunLoopSource: CFRunLoopSource?
   private var pathMonitor: NWPathMonitor?
   private var currentNetworkMonitor: NWPathMonitor?
@@ -17,6 +18,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
   private var lastOrientationSnapshot: OrientationSnapshot?
   private var lastThermalState: ProcessInfo.ThermalState?
   private var lastScreenChange: String?
+  private var lastMemoryPressureLevel: Int?
   var readThermalState = { ProcessInfo.processInfo.thermalState }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -67,6 +69,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     if config.keyboard { startKeyboard() }
     if config.lifecycle { startLifecycle() }
     if config.network { startNetwork() }
+    if config.memory { startMemory() }
     if config.time { startTime() }
     if config.battery { startBattery() }
     if config.orientation { startOrientation() }
@@ -80,6 +83,9 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     screenObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
     screenObservers.removeAll()
     lastScreenChange = nil
+    memoryPressureSource?.cancel()
+    memoryPressureSource = nil
+    lastMemoryPressureLevel = nil
     stopBattery()
     pathMonitor?.cancel()
     pathMonitor = nil
@@ -91,6 +97,22 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
   }
 
   private func startKeyboard() {}
+
+  private func startMemory() {
+    let source = DispatchSource.makeMemoryPressureSource(
+      eventMask: [.normal, .warning, .critical], queue: .main
+    )
+    source.setEventHandler { [weak self] in
+      guard let self, let pressure = self.memoryPressureSource?.data else { return }
+      let event = memoryPressureEvent(pressure)
+      let level = event?["level"] as? Int
+      guard level != self.lastMemoryPressureLevel else { return }
+      self.lastMemoryPressureLevel = level
+      if let event { self.events?(event) }
+    }
+    memoryPressureSource = source
+    source.resume()
+  }
 
   private func startScreen() {
     observeScreen(NSWorkspace.screensDidSleepNotification, change: "off")
@@ -247,13 +269,14 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     let keyboard: Bool
     let lifecycle: Bool
     let network: Bool
+    let memory: Bool
     let time: Bool
     let battery: Bool
     let orientation: Bool
     let screen: Bool
     let thermal: Bool
 
-    static let legacy = EventConfig(keyboard: true, lifecycle: true, network: true, time: true, battery: false, orientation: true, screen: true, thermal: false)
+    static let legacy = EventConfig(keyboard: true, lifecycle: true, network: true, memory: true, time: true, battery: false, orientation: true, screen: true, thermal: false)
 
     static func from(_ arguments: Any?) -> EventConfig {
       guard let map = arguments as? [String: Any] else { return legacy }
@@ -261,6 +284,7 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
         keyboard: map["keyboard"] as? Bool == true,
         lifecycle: map["lifecycle"] as? Bool == true,
         network: map["network"] as? Bool == true,
+        memory: map["memory"] as? Bool == true,
         time: map["time"] as? Bool == true,
         battery: map["battery"] as? Bool == true,
         orientation: map["orientation"] as? Bool == true,
@@ -269,6 +293,16 @@ public class FlutterSystemEventsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
       )
     }
   }
+}
+
+func memoryPressureEvent(_ pressure: DispatchSource.MemoryPressureEvent) -> [String: Any]? {
+  if pressure.contains(.critical) {
+    return ["type": "memory", "state": "low", "level": Int(DispatchSource.MemoryPressureEvent.critical.rawValue)]
+  }
+  if pressure.contains(.warning) {
+    return ["type": "memory", "state": "warning", "level": Int(DispatchSource.MemoryPressureEvent.warning.rawValue)]
+  }
+  return nil
 }
 
 private func thermalEvent(from state: ProcessInfo.ThermalState) -> [String: Any] {
