@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Windows battery events and `SystemEvents.currentBattery()`.
 - Added macOS display sleep and wake events.
 - Added Web screen orientation events and `SystemEvents.currentOrientation()` in supporting browsers.
 - Added Linux low-memory notifications through GIO.

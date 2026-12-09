@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <variant>
 
 namespace flutter_system_events {
@@ -18,6 +19,12 @@ namespace {
 constexpr char kMethodChannelName[] = "flutter_system_events";
 constexpr char kEventChannelName[] = "flutter_system_events/events";
 constexpr UINT kLocalDateCheckIntervalMs = 60000;
+
+// Power setting GUIDs defined by Win32.
+constexpr GUID kBatteryPercentageRemaining = {
+    0xa7ad8041, 0xb45a, 0x4cae, {0x87, 0xa3, 0xee, 0xcb, 0xb4, 0x68, 0xa9, 0xe1}};
+constexpr GUID kAcDcPowerSource = {
+    0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}};
 
 flutter::EncodableValue LifecycleEvent(const char* state) {
   return flutter::EncodableValue(flutter::EncodableMap{
@@ -33,6 +40,52 @@ flutter::EncodableValue NetworkEvent(bool online) {
       {flutter::EncodableValue("networkType"),
        flutter::EncodableValue(online ? "other" : "none")},
   });
+}
+
+flutter::EncodableValue BatteryEvent(int level, const char* state) {
+  const std::string_view battery_state = state;
+  return flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("type"), flutter::EncodableValue("battery")},
+      {flutter::EncodableValue("level"), flutter::EncodableValue(level)},
+      {flutter::EncodableValue("state"), flutter::EncodableValue(state)},
+      {flutter::EncodableValue("charging"),
+       flutter::EncodableValue(battery_state == "charging" ||
+                               battery_state == "full")},
+  });
+}
+
+std::optional<flutter::EncodableValue> ReadBattery() {
+  constexpr BYTE kCharging = 8;
+  constexpr BYTE kNoSystemBattery = 128;
+  constexpr BYTE kUnknown = 255;
+  SYSTEM_POWER_STATUS status{};
+  if (!GetSystemPowerStatus(&status)) {
+    return std::nullopt;
+  }
+  if (status.BatteryFlag != kUnknown &&
+      (status.BatteryFlag & kNoSystemBattery) != 0) {
+    return BatteryEvent(-1, "unknown");
+  }
+  const int level = status.BatteryLifePercent <= 100
+                        ? static_cast<int>(status.BatteryLifePercent)
+                        : -1;
+  if (status.ACLineStatus == 1 && level == 100) {
+    return BatteryEvent(level, "full");
+  }
+  if (status.BatteryFlag != kUnknown && (status.BatteryFlag & kCharging) != 0) {
+    return BatteryEvent(level, "charging");
+  }
+  if (status.ACLineStatus == 0 && (level >= 0 || status.BatteryFlag != kUnknown)) {
+    return BatteryEvent(level, "discharging");
+  }
+  return BatteryEvent(level, "unknown");
+}
+
+bool IsBatteryPowerSetting(LPARAM lparam) {
+  const auto* setting = reinterpret_cast<const POWERBROADCAST_SETTING*>(lparam);
+  return setting != nullptr &&
+         (IsEqualGUID(setting->PowerSetting, kBatteryPercentageRemaining) ||
+          IsEqualGUID(setting->PowerSetting, kAcDcPowerSource));
 }
 
 flutter::EncodableValue OrientationEvent(const std::string& orientation) {
@@ -120,6 +173,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
     : registrar_(registrar) {}
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
+  StopBattery();
   StopOrientation();
   StopTime();
   StopWindowProc();
@@ -138,6 +192,10 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     } else {
       StopNetwork();
     }
+    StopBattery();
+    if (config_.battery) {
+      StartBattery();
+    }
     StopOrientation();
     if (config_.orientation) {
       StartOrientation();
@@ -150,11 +208,15 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     result->Success();
   } else if (method_call.method_name().compare("currentNetwork") == 0) {
     result->Success(CurrentNetwork());
+  } else if (method_call.method_name().compare("currentBattery") == 0) {
+    auto event = ReadBattery();
+    result->Success(event ? *event : BatteryEvent(-1, "unknown"));
   } else if (method_call.method_name().compare("currentOrientation") == 0) {
     result->Success(OrientationEvent(ReadDisplayOrientation(
         MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY))));
   } else if (method_call.method_name().compare("dispose") == 0) {
     StopNetwork();
+    StopBattery();
     StopOrientation();
     StopTime();
     StopWindowProc();
@@ -247,6 +309,46 @@ HWND FlutterSystemEventsPlugin::TopLevelWindow() const {
   auto* view = registrar_ == nullptr ? nullptr : registrar_->GetView();
   return view == nullptr ? nullptr
                          : GetAncestor(view->GetNativeWindow(), GA_ROOT);
+}
+
+void FlutterSystemEventsPlugin::StartBattery() {
+  battery_monitoring_ = true;
+  last_battery_event_ = ReadBattery();
+  StartWindowProc();
+  const HWND hwnd = TopLevelWindow();
+  if (hwnd != nullptr) {
+    battery_level_notification_ = RegisterPowerSettingNotification(
+        hwnd, &kBatteryPercentageRemaining, DEVICE_NOTIFY_WINDOW_HANDLE);
+    battery_source_notification_ = RegisterPowerSettingNotification(
+        hwnd, &kAcDcPowerSource, DEVICE_NOTIFY_WINDOW_HANDLE);
+  }
+}
+
+void FlutterSystemEventsPlugin::StopBattery() {
+  battery_monitoring_ = false;
+  if (battery_level_notification_ != nullptr) {
+    UnregisterPowerSettingNotification(battery_level_notification_);
+    battery_level_notification_ = nullptr;
+  }
+  if (battery_source_notification_ != nullptr) {
+    UnregisterPowerSettingNotification(battery_source_notification_);
+    battery_source_notification_ = nullptr;
+  }
+  last_battery_event_.reset();
+}
+
+void FlutterSystemEventsPlugin::CheckBattery() {
+  if (!battery_monitoring_) {
+    return;
+  }
+  auto event = ReadBattery();
+  if (event && (!last_battery_event_ || !(*event == *last_battery_event_))) {
+    const bool has_baseline = last_battery_event_.has_value();
+    last_battery_event_ = std::move(event);
+    if (has_baseline && events_) {
+      events_->Success(*last_battery_event_);
+    }
+  }
 }
 
 void FlutterSystemEventsPlugin::StartOrientation() {
@@ -348,7 +450,7 @@ void FlutterSystemEventsPlugin::StartWindowProc() {
 
 void FlutterSystemEventsPlugin::StopWindowProcIfUnused() {
   if (!config_.lifecycle && !config_.network && !config_.time &&
-      !config_.orientation) {
+      !config_.orientation && !config_.battery) {
     StopWindowProc();
   }
 }
@@ -367,9 +469,14 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
     UINT message,
     WPARAM wparam,
     LPARAM lparam) {
-  (void)lparam;
-
   switch (message) {
+    case WM_POWERBROADCAST:
+      if (wparam == PBT_APMPOWERSTATUSCHANGE ||
+          wparam == PBT_APMRESUMEAUTOMATIC ||
+          (wparam == PBT_POWERSETTINGCHANGE && IsBatteryPowerSetting(lparam))) {
+        CheckBattery();
+      }
+      break;
     case WM_DISPLAYCHANGE:
       CheckOrientation(hwnd, true);
       break;
@@ -442,6 +549,7 @@ FlutterSystemEventsPlugin::ParseEventConfig(
   config.keyboard = BoolValue(*map, "keyboard");
   config.lifecycle = BoolValue(*map, "lifecycle");
   config.network = BoolValue(*map, "network");
+  config.battery = BoolValue(*map, "battery");
   config.time = BoolValue(*map, "time");
   config.orientation = BoolValue(*map, "orientation");
   return config;

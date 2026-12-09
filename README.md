@@ -233,6 +233,10 @@ iOS
 
 `BatteryEvent`
 
+Windows reads battery state with `GetSystemPowerStatus` and listens for
+[power broadcasts](https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast-messages).
+A system without a readable battery reports level `-1` and state `unknown`.
+
 Android reads the sticky `ACTION_BATTERY_CHANGED` broadcast and listens for
 future battery broadcasts. iOS temporarily enables `UIDevice` battery monitoring
 and listens for battery level/state notifications. macOS uses IOKit power source
@@ -362,7 +366,7 @@ Apple
 | Method | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `currentBattery()` | Yes | Yes | Yes | No | No | No |
+| `currentBattery()` | Yes | Yes | Yes | Yes | No | No |
 | `currentOrientation()` | Yes | Yes | Yes | Yes | No | Browser-dependent |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
@@ -375,7 +379,7 @@ Apple
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | In progress | GLib 2.64+ | In progress |
-| `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
+| `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | Partial | In progress | In progress | In progress |

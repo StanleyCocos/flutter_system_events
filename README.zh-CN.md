@@ -191,6 +191,8 @@ Android 使用 `ComponentCallbacks2`，上报 `onLowMemory` 或 `onTrimMemory` �
 
 `BatteryEvent`
 
+Windows 通过 `GetSystemPowerStatus` 读取电池状态，并监听[系统电源消息](https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast-messages)。设备无电池或无法读取时返回 `level=-1` 和 `state=unknown`。
+
 Android 读取 sticky `ACTION_BATTERY_CHANGED` 广播，并监听后续电池广播。iOS 临时开启 `UIDevice` 电池监控，并监听电量/状态通知。macOS 使用 IOKit 电源信息 API。
 
 电池数据不是高精度遥测。它由系统按自己的粒度和频率上报。Apple 官方文档说明，电量变化通知最多约每分钟发送一次。没有电池的设备可能返回 `level=-1` 和 `state=unknown`。
@@ -269,7 +271,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | 方法 | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
-| `currentBattery()` | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
+| `currentBattery()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 不支持 |
 | `currentOrientation()` | 支持 | 支持 | 支持 | 支持 | 不支持 | 取决于浏览器 |
 | `currentScreenBrightness()` | 支持 | 支持 | 不支持 | 不支持 | 不支持 | 不支持 |
 | `currentThermal()` | Android 10+ | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
@@ -282,7 +284,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `MemoryEvent` | 支持 | 支持 | 努力实现中 | 努力实现中 | GLib 2.64+ | 努力实现中 |
-| `BatteryEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |
+| `BatteryEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 取决于浏览器 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |
 | `ScreenEvent` | 支持 | 部分支持 | 部分支持 | 努力实现中 | 努力实现中 | 努力实现中 |

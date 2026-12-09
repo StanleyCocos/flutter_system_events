@@ -48,6 +48,7 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
     bool keyboard = true;
     bool lifecycle = true;
     bool network = true;
+    bool battery = false;
     bool time = true;
     bool orientation = true;
   };
@@ -81,6 +82,9 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StartLifecycle();
   void StartNetwork();
   void StopNetwork();
+  void StartBattery();
+  void StopBattery();
+  void CheckBattery();
   HWND TopLevelWindow() const;
   void StartOrientation();
   void StopOrientation();
@@ -104,6 +108,10 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   std::optional<int> window_proc_id_;
   EventConfig config_;
   std::optional<NetworkSnapshot> last_network_snapshot_;
+  HPOWERNOTIFY battery_level_notification_ = nullptr;
+  HPOWERNOTIFY battery_source_notification_ = nullptr;
+  bool battery_monitoring_ = false;
+  std::optional<flutter::EncodableValue> last_battery_event_;
   HMONITOR orientation_monitor_ = nullptr;
   std::optional<std::string> last_orientation_;
   std::optional<int> last_local_date_;

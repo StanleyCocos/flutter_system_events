@@ -334,9 +334,39 @@ TEST(FlutterSystemEventsPlugin, DisplayMessageDoesNotEmitUnchangedOrientation) {
   EXPECT_TRUE(recorded_events->events.empty());
 }
 
+TEST(FlutterSystemEventsPlugin, CurrentBatteryReturnsBatteryEvent) {
+  FlutterSystemEventsPlugin plugin;
+  bool success = false;
+
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>("currentBattery", nullptr),
+      std::make_unique<flutter::MethodResultFunctions<>>(
+          [&success](const flutter::EncodableValue* result) {
+            success = true;
+            const auto* event = std::get_if<flutter::EncodableMap>(result);
+            ASSERT_NE(event, nullptr);
+            EXPECT_EQ(event->at(flutter::EncodableValue("type")),
+                      flutter::EncodableValue("battery"));
+            const int level =
+                std::get<int>(event->at(flutter::EncodableValue("level")));
+            EXPECT_GE(level, -1);
+            EXPECT_LE(level, 100);
+            const auto& state =
+                event->at(flutter::EncodableValue("state"));
+            const bool charging = std::get<bool>(
+                event->at(flutter::EncodableValue("charging")));
+            EXPECT_EQ(charging,
+                      state == flutter::EncodableValue("charging") ||
+                          state == flutter::EncodableValue("full"));
+          },
+          nullptr, nullptr));
+
+  EXPECT_TRUE(success);
+}
+
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {
   FlutterSystemEventsPlugin plugin;
-  for (const char* method : {"currentBattery", "currentThermal", "unknown"}) {
+  for (const char* method : {"currentThermal", "unknown"}) {
     bool not_implemented = false;
     plugin.HandleMethodCall(
         flutter::MethodCall<flutter::EncodableValue>(
