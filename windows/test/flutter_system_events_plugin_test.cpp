@@ -2,6 +2,7 @@
 #include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <gtest/gtest.h>
+#include <wtsapi32.h>
 
 #include <memory>
 #include <string>
@@ -371,6 +372,42 @@ TEST(FlutterSystemEventsPlugin, MemoryWarningRequiresTransitionToLowMemory) {
   EXPECT_FALSE(RecordLowMemoryState(previous, false));
   EXPECT_TRUE(RecordLowMemoryState(previous, true));
   EXPECT_FALSE(RecordLowMemoryState(previous, true));
+}
+
+TEST(FlutterSystemEventsPlugin, SessionUnlockRequiresEnabledScreenListener) {
+  FlutterSystemEventsPlugin plugin;
+  auto events = std::make_unique<RecordingEventSink>();
+  auto* recorded_events = events.get();
+  plugin.SetEventSink(std::move(events));
+  const flutter::EncodableMap arguments = {
+      {flutter::EncodableValue("screen"), flutter::EncodableValue(true)},
+  };
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>(
+          "initialize", std::make_unique<flutter::EncodableValue>(arguments)),
+      std::make_unique<flutter::MethodResultFunctions<>>(nullptr, nullptr,
+                                                       nullptr));
+
+  plugin.HandleWindowProcForTest(nullptr, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK,
+                                 0);
+  EXPECT_TRUE(recorded_events->events.empty());
+  plugin.HandleWindowProcForTest(nullptr, WM_WTSSESSION_CHANGE,
+                                 WTS_SESSION_UNLOCK, 0);
+  ASSERT_EQ(recorded_events->events.size(), 1u);
+  const auto& event =
+      std::get<flutter::EncodableMap>(recorded_events->events.front());
+  EXPECT_EQ(event.at(flutter::EncodableValue("type")),
+            flutter::EncodableValue("screen"));
+  EXPECT_EQ(event.at(flutter::EncodableValue("change")),
+            flutter::EncodableValue("unlocked"));
+
+  plugin.HandleMethodCall(
+      flutter::MethodCall<flutter::EncodableValue>("dispose", nullptr),
+      std::make_unique<flutter::MethodResultFunctions<>>(nullptr, nullptr,
+                                                       nullptr));
+  plugin.HandleWindowProcForTest(nullptr, WM_WTSSESSION_CHANGE,
+                                 WTS_SESSION_UNLOCK, 0);
+  EXPECT_EQ(recorded_events->events.size(), 1u);
 }
 
 TEST(FlutterSystemEventsPlugin, UnsupportedMethodsReturnNotImplemented) {

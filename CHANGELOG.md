@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Windows screen power and session unlock events.
 - Added Linux display orientation events and `SystemEvents.currentOrientation()`.
 - Added Windows low-memory events.
 - Added Windows battery events and `SystemEvents.currentBattery()`.

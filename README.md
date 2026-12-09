@@ -315,6 +315,10 @@ Apple
 
 `ScreenEvent`
 
+Windows listens for [session display power](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids)
+and [session unlock](https://learn.microsoft.com/en-us/windows/win32/termserv/wm-wtssession-change)
+notifications. Screen dimming is treated as powered on.
+
 macOS uses [`NSWorkspace` screen sleep and wake notifications](https://developer.apple.com/documentation/AppKit/NSWorkspace)
 for `off` and `on`. The macOS implementation reports those two transitions.
 
@@ -391,6 +395,6 @@ Apple
 | `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
-| `ScreenEvent` | Yes | Partial | Partial | In progress | In progress | In progress |
+| `ScreenEvent` | Yes | Partial | Partial | Partial | In progress | In progress |
 | `ScreenshotEvent` | Android 14+ | Yes | No | No | No | No |
 | `ThermalEvent` | Android 10+ | Yes | Yes | No | No | No |

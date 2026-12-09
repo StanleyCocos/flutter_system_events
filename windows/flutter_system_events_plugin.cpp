@@ -6,6 +6,9 @@
 #include <flutter/standard_method_codec.h>
 
 #include <wininet.h>
+#include <wtsapi32.h>
+
+#include <cstring>
 
 #include <memory>
 #include <optional>
@@ -24,6 +27,8 @@ constexpr UINT kMemoryCheckIntervalMs = 5000;
 // Power setting GUIDs defined by Win32.
 constexpr GUID kBatteryPercentageRemaining = {
     0xa7ad8041, 0xb45a, 0x4cae, {0x87, 0xa3, 0xee, 0xcb, 0xb4, 0x68, 0xa9, 0xe1}};
+constexpr GUID kSessionDisplayStatus = {
+    0x2b84c20e, 0xad23, 0x4ddf, {0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5}};
 constexpr GUID kAcDcPowerSource = {
     0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}};
 
@@ -180,6 +185,7 @@ FlutterSystemEventsPlugin::FlutterSystemEventsPlugin(
     : registrar_(registrar) {}
 
 FlutterSystemEventsPlugin::~FlutterSystemEventsPlugin() {
+  StopScreen();
   StopMemory();
   StopBattery();
   StopOrientation();
@@ -208,6 +214,10 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     if (config_.memory) {
       StartMemory();
     }
+    StopScreen();
+    if (config_.screen) {
+      StartScreen();
+    }
     StopOrientation();
     if (config_.orientation) {
       StartOrientation();
@@ -230,6 +240,7 @@ void FlutterSystemEventsPlugin::HandleMethodCall(
     StopNetwork();
     StopBattery();
     StopMemory();
+    StopScreen();
     StopOrientation();
     StopTime();
     StopWindowProc();
@@ -420,6 +431,63 @@ void FlutterSystemEventsPlugin::CheckMemory() {
   }));
 }
 
+void FlutterSystemEventsPlugin::StartScreen() {
+  screen_monitoring_ = true;
+  StartWindowProc();
+  const HWND hwnd = TopLevelWindow();
+  if (hwnd != nullptr) {
+    display_power_notification_ = RegisterPowerSettingNotification(
+        hwnd, &kSessionDisplayStatus, DEVICE_NOTIFY_WINDOW_HANDLE);
+    if (WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION)) {
+      session_notification_window_ = hwnd;
+    }
+  }
+}
+
+void FlutterSystemEventsPlugin::StopScreen() {
+  screen_monitoring_ = false;
+  if (display_power_notification_ != nullptr) {
+    UnregisterPowerSettingNotification(display_power_notification_);
+    display_power_notification_ = nullptr;
+  }
+  if (session_notification_window_ != nullptr) {
+    WTSUnRegisterSessionNotification(session_notification_window_);
+    session_notification_window_ = nullptr;
+  }
+  last_display_power_.reset();
+}
+
+void FlutterSystemEventsPlugin::CheckDisplayPower(LPARAM lparam) {
+  const auto* setting = reinterpret_cast<const POWERBROADCAST_SETTING*>(lparam);
+  if (!screen_monitoring_ || setting == nullptr ||
+      !IsEqualGUID(setting->PowerSetting, kSessionDisplayStatus) ||
+      setting->DataLength != sizeof(DWORD)) {
+    return;
+  }
+
+  DWORD state = 0;
+  std::memcpy(&state, setting->Data, sizeof(state));
+  // Win32 reports 0 for off, 1 for on, and 2 for dimmed.
+  if (state > 2) {
+    return;
+  }
+  const bool is_on = state != 0;
+  const bool changed = last_display_power_ && *last_display_power_ != is_on;
+  last_display_power_ = is_on;
+  if (changed) {
+    EmitScreen(is_on ? "on" : "off");
+  }
+}
+
+void FlutterSystemEventsPlugin::EmitScreen(const char* change) {
+  if (screen_monitoring_ && events_) {
+    events_->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("type"), flutter::EncodableValue("screen")},
+        {flutter::EncodableValue("change"), flutter::EncodableValue(change)},
+    }));
+  }
+}
+
 void FlutterSystemEventsPlugin::StartOrientation() {
   orientation_monitor_ =
       MonitorFromWindow(TopLevelWindow(), MONITOR_DEFAULTTOPRIMARY);
@@ -519,7 +587,8 @@ void FlutterSystemEventsPlugin::StartWindowProc() {
 
 void FlutterSystemEventsPlugin::StopWindowProcIfUnused() {
   if (!config_.lifecycle && !config_.network && !config_.time &&
-      !config_.orientation && !config_.battery && !config_.memory) {
+      !config_.orientation && !config_.battery && !config_.memory &&
+      !config_.screen) {
     StopWindowProc();
   }
 }
@@ -539,7 +608,15 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
     WPARAM wparam,
     LPARAM lparam) {
   switch (message) {
+    case WM_WTSSESSION_CHANGE:
+      if (wparam == WTS_SESSION_UNLOCK) {
+        EmitScreen("unlocked");
+      }
+      break;
     case WM_POWERBROADCAST:
+      if (wparam == PBT_POWERSETTINGCHANGE) {
+        CheckDisplayPower(lparam);
+      }
       if (wparam == PBT_APMPOWERSTATUSCHANGE ||
           wparam == PBT_APMRESUMEAUTOMATIC ||
           (wparam == PBT_POWERSETTINGCHANGE && IsBatteryPowerSetting(lparam))) {
@@ -582,6 +659,9 @@ std::optional<LRESULT> FlutterSystemEventsPlugin::HandleWindowProc(
       break;
     case WM_CLOSE:
     case WM_DESTROY:
+      if (message == WM_DESTROY && hwnd == session_notification_window_) {
+        StopScreen();
+      }
       if (config_.lifecycle) {
         EmitLifecycle("detached");
       }
@@ -625,6 +705,7 @@ FlutterSystemEventsPlugin::ParseEventConfig(
   config.network = BoolValue(*map, "network");
   config.battery = BoolValue(*map, "battery");
   config.memory = BoolValue(*map, "memory");
+  config.screen = BoolValue(*map, "screen");
   config.time = BoolValue(*map, "time");
   config.orientation = BoolValue(*map, "orientation");
   return config;

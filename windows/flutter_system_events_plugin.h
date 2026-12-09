@@ -53,6 +53,7 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
     bool network = true;
     bool battery = false;
     bool memory = true;
+    bool screen = true;
     bool time = true;
     bool orientation = true;
   };
@@ -92,6 +93,10 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   void StartMemory();
   void StopMemory();
   void CheckMemory();
+  void StartScreen();
+  void StopScreen();
+  void CheckDisplayPower(LPARAM lparam);
+  void EmitScreen(const char* change);
   HWND TopLevelWindow() const;
   void StartOrientation();
   void StopOrientation();
@@ -122,6 +127,10 @@ class FlutterSystemEventsPlugin : public flutter::Plugin {
   HANDLE low_memory_notification_ = nullptr;
   HWND memory_timer_window_ = nullptr;
   std::optional<bool> last_low_memory_;
+  bool screen_monitoring_ = false;
+  HPOWERNOTIFY display_power_notification_ = nullptr;
+  HWND session_notification_window_ = nullptr;
+  std::optional<bool> last_display_power_;
   HMONITOR orientation_monitor_ = nullptr;
   std::optional<std::string> last_orientation_;
   std::optional<int> last_local_date_;
