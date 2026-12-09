@@ -7,3 +7,8 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
 const gchar *flutter_system_events_linux_window_state(gboolean mapped,
                                                       gboolean minimized,
                                                       gboolean active);
+
+#if GLIB_CHECK_VERSION(2, 64, 0)
+FlValue *flutter_system_events_linux_memory_payload(
+    GMemoryMonitorWarningLevel level);
+#endif

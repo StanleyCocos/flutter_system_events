@@ -179,6 +179,8 @@ Android 使用 `ConnectivityManager.NetworkCallback`。iOS 和 macOS 使用 `NWP
 
 `MemoryEvent`
 
+Linux 在 GLib 2.64 及以上版本使用 [`GMemoryMonitor`](https://docs.gtk.org/gio/iface.MemoryMonitor.html)，需要可用的桌面内存监控后端。`level` 保留原生警告等级，低于中等级别为 `warning`，中等及以上为 `low`。
+
 Android 使用 `ComponentCallbacks2`，上报 `onLowMemory` 或 `onTrimMemory` 及原生 trim level。iOS 监听系统内存警告通知。其他平台当前不会触发内存压力事件。
 
 内存事件只是系统提示。插件只报告压力状态，具体可以安全释放什么资源由你的 App 决定。`level` 是平台相关值，不应跨操作系统直接比较。
@@ -275,7 +277,7 @@ Android 9 及以下不支持这个事件。Android、iOS 和 macOS 均无需权�
 | `KeyboardEvent` | 支持 | 支持 | 不支持 | 不支持 | 努力实现中 | 支持 |
 | `LifecycleEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | `NetworkEvent` | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
-| `MemoryEvent` | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 | 努力实现中 |
+| `MemoryEvent` | 支持 | 支持 | 努力实现中 | 努力实现中 | GLib 2.64+ | 努力实现中 |
 | `BatteryEvent` | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 | 努力实现中 |
 | `OrientationEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |
 | `TimeEvent` | 支持 | 支持 | 支持 | 支持 | 努力实现中 | 努力实现中 |

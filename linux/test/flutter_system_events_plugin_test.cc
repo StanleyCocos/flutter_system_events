@@ -53,6 +53,24 @@ TEST(FlutterSystemEventsPlugin, ClassifiesGtkWindowLifecycle) {
                "paused");
 }
 
+#if GLIB_CHECK_VERSION(2, 64, 0)
+TEST(FlutterSystemEventsPlugin, PreservesMemoryPressureSeverityAndLevel) {
+  for (auto level : {G_MEMORY_MONITOR_WARNING_LEVEL_LOW,
+                     G_MEMORY_MONITOR_WARNING_LEVEL_MEDIUM,
+                     G_MEMORY_MONITOR_WARNING_LEVEL_CRITICAL}) {
+    g_autoptr(FlValue) payload =
+        flutter_system_events_linux_memory_payload(level);
+    EXPECT_STREQ(fl_value_get_string(fl_value_lookup_string(payload, "type")),
+                 "memory");
+    EXPECT_EQ(fl_value_get_int(fl_value_lookup_string(payload, "level")),
+              level);
+    EXPECT_STREQ(
+        fl_value_get_string(fl_value_lookup_string(payload, "state")),
+        level >= G_MEMORY_MONITOR_WARNING_LEVEL_MEDIUM ? "low" : "warning");
+  }
+}
+#endif
+
 TEST(FlutterSystemEventsPlugin, RejectsUnsupportedMethods) {
   g_autoptr(FlutterSystemEventsPlugin) plugin = new_plugin();
   for (const char *method :

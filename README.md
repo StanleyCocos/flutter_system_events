@@ -213,6 +213,11 @@ Web
 
 `MemoryEvent`
 
+Linux uses [`GMemoryMonitor`](https://docs.gtk.org/gio/iface.MemoryMonitor.html)
+on GLib 2.64 or later with an available desktop monitor backend. It forwards
+the native warning level as `level`, mapping levels below medium to `warning`
+and medium or above to `low`.
+
 Android uses `ComponentCallbacks2` and reports `onLowMemory` or `onTrimMemory`
 with the native trim level. iOS listens to the system memory warning
 notification. Other platforms do not currently emit memory pressure events.
@@ -360,7 +365,7 @@ Apple
 | `KeyboardEvent` | Yes | Yes | No | No | In progress | Yes |
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `MemoryEvent` | Yes | Yes | In progress | In progress | In progress | In progress |
+| `MemoryEvent` | Yes | Yes | In progress | In progress | GLib 2.64+ | In progress |
 | `BatteryEvent` | Yes | Yes | Yes | In progress | In progress | In progress |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |

@@ -21,6 +21,12 @@ struct _FlutterSystemEventsPlugin {
   GNetworkMonitor *network_monitor;
   gulong network_handler;
   gboolean network_online;
+
+#if GLIB_CHECK_VERSION(2, 64, 0)
+  gboolean memory_enabled;
+  GMemoryMonitor *memory_monitor;
+  gulong memory_handler;
+#endif
 };
 
 G_DEFINE_TYPE(FlutterSystemEventsPlugin, flutter_system_events_plugin,
@@ -171,6 +177,24 @@ static void lifecycle_hierarchy_cb(GtkWidget *widget, GtkWidget *old_toplevel,
   observe_lifecycle_window(self);
 }
 
+#if GLIB_CHECK_VERSION(2, 64, 0)
+FlValue *flutter_system_events_linux_memory_payload(
+    GMemoryMonitorWarningLevel level) {
+  FlValue *payload = event_payload("memory");
+  const gchar *state =
+      level >= G_MEMORY_MONITOR_WARNING_LEVEL_MEDIUM ? "low" : "warning";
+  fl_value_set_string_take(payload, "state", fl_value_new_string(state));
+  fl_value_set_string_take(payload, "level", fl_value_new_int(level));
+  return payload;
+}
+
+static void memory_warning_cb(GMemoryMonitor *monitor,
+                              GMemoryMonitorWarningLevel level,
+                              FlutterSystemEventsPlugin *self) {
+  send_event(self, flutter_system_events_linux_memory_payload(level));
+}
+#endif
+
 static void stop_observers(FlutterSystemEventsPlugin *self) {
   if (self->hierarchy_handler != 0 && self->view != nullptr) {
     g_signal_handler_disconnect(self->view, self->hierarchy_handler);
@@ -184,6 +208,14 @@ static void stop_observers(FlutterSystemEventsPlugin *self) {
     self->network_handler = 0;
   }
   g_clear_object(&self->network_monitor);
+
+#if GLIB_CHECK_VERSION(2, 64, 0)
+  if (self->memory_handler != 0) {
+    g_signal_handler_disconnect(self->memory_monitor, self->memory_handler);
+    self->memory_handler = 0;
+  }
+  g_clear_object(&self->memory_monitor);
+#endif
 }
 
 static void start_observers(FlutterSystemEventsPlugin *self) {
@@ -207,6 +239,16 @@ static void start_observers(FlutterSystemEventsPlugin *self) {
         g_signal_connect(self->network_monitor, "network-changed",
                          G_CALLBACK(network_changed_cb), self);
   }
+#if GLIB_CHECK_VERSION(2, 64, 0)
+  if (self->memory_enabled) {
+    self->memory_monitor = g_memory_monitor_dup_default();
+    if (self->memory_monitor != nullptr) {
+      self->memory_handler =
+          g_signal_connect(self->memory_monitor, "low-memory-warning",
+                           G_CALLBACK(memory_warning_cb), self);
+    }
+  }
+#endif
 }
 
 FlMethodResponse *flutter_system_events_plugin_create_response(
@@ -215,12 +257,18 @@ FlMethodResponse *flutter_system_events_plugin_create_response(
     stop_observers(self);
     self->lifecycle_enabled = is_enabled(args, "lifecycle", TRUE);
     self->network_enabled = is_enabled(args, "network", TRUE);
+#if GLIB_CHECK_VERSION(2, 64, 0)
+    self->memory_enabled = is_enabled(args, "memory", TRUE);
+#endif
     start_observers(self);
     return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   }
   if (g_strcmp0(method, "dispose") == 0) {
     self->lifecycle_enabled = FALSE;
     self->network_enabled = FALSE;
+#if GLIB_CHECK_VERSION(2, 64, 0)
+    self->memory_enabled = FALSE;
+#endif
     stop_observers(self);
     return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   }

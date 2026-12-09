@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Added Linux low-memory notifications through GIO.
 - Added Linux lifecycle events for Flutter GTK windows.
 - Added Linux network events and `SystemEvents.currentNetwork()`.
 - Added Windows screen orientation events and `SystemEvents.currentOrientation()`.
