@@ -1,5 +1,7 @@
 // ignore: deprecated_member_use
 import 'dart:html' as html;
+// ignore: deprecated_member_use
+import 'dart:js_util' as js;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_system_events/flutter_system_events_platform_interface.dart';
@@ -53,4 +55,119 @@ void main() {
 
     expect(platform.currentThermal(), throwsA(isA<UnsupportedError>()));
   });
+
+  test('initialization can replace and dispose browser listeners', () async {
+    final platform = FlutterSystemEventsWeb();
+    final events = <SystemEvent>[];
+    addTearDown(platform.dispose);
+    addTearDown(platform.events.listen(events.add).cancel);
+    const config = SystemEventsConfig(lifecycle: LifecycleConfig());
+
+    await platform.initialize(config: config);
+    await platform.initialize(config: config);
+    html.window
+      ..dispatchEvent(html.Event('focus'))
+      ..dispatchEvent(html.Event('blur'))
+      ..dispatchEvent(html.Event('beforeunload'));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(events.whereType<LifecycleEvent>().map((event) => event.state), [
+      LifecycleState.resumed,
+      LifecycleState.inactive,
+      LifecycleState.detached,
+    ]);
+
+    await platform.initialize(config: const SystemEventsConfig());
+    html.window.dispatchEvent(html.Event('blur'));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, hasLength(3));
+
+    await platform.initialize(config: config);
+    await platform.dispose();
+    html.window.dispatchEvent(html.Event('focus'));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, hasLength(3));
+  });
+
+  test('keyboard emits only when crossing the visibility threshold', () async {
+    final platform = FlutterSystemEventsWeb();
+    final events = <SystemEvent>[];
+    addTearDown(platform.dispose);
+    addTearDown(platform.events.listen(events.add).cancel);
+    final setHeight = _overrideBrowserProperty(html.window, 'innerHeight');
+    setHeight(1000);
+    await platform.initialize(
+      config: const SystemEventsConfig(keyboard: KeyboardConfig()),
+    );
+
+    for (final height in [850, 849, 800, 1000]) {
+      setHeight(height);
+      html.window.dispatchEvent(html.Event('resize'));
+    }
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      events.whereType<KeyboardEvent>().map(
+        (event) => (event.visible, event.height),
+      ),
+      [(true, 151.0), (false, 0.0)],
+    );
+  });
+
+  test('network queries and change events use browser connectivity', () async {
+    final platform = FlutterSystemEventsWeb();
+    final events = <SystemEvent>[];
+    addTearDown(platform.dispose);
+    addTearDown(platform.events.listen(events.add).cancel);
+    final setOnline = _overrideBrowserProperty(html.window.navigator, 'onLine');
+    setOnline(true);
+    await platform.initialize(
+      config: const SystemEventsConfig(network: NetworkConfig()),
+    );
+    expect((await platform.currentNetwork()).networkType, NetworkType.other);
+
+    setOnline(false);
+    html.window
+      ..dispatchEvent(html.Event('offline'))
+      ..dispatchEvent(html.Event('offline'));
+    expect((await platform.currentNetwork()).networkType, NetworkType.none);
+    setOnline(true);
+    html.window.dispatchEvent(html.Event('online'));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      events.whereType<NetworkEvent>().map(
+        (event) => (event.online, event.networkType),
+      ),
+      [(false, NetworkType.none), (true, NetworkType.other)],
+    );
+  });
+}
+
+void Function(Object) _overrideBrowserProperty(Object target, String property) {
+  final object = js.getProperty<Object>(js.globalThis, 'Object');
+  final descriptor = js.callMethod<Object?>(
+    object,
+    'getOwnPropertyDescriptor',
+    [target, property],
+  );
+  addTearDown(() {
+    if (descriptor == null) {
+      final reflect = js.getProperty<Object>(js.globalThis, 'Reflect');
+      js.callMethod<bool>(reflect, 'deleteProperty', [target, property]);
+    } else {
+      js.callMethod<Object>(object, 'defineProperty', [
+        target,
+        property,
+        descriptor,
+      ]);
+    }
+  });
+  return (value) {
+    js.callMethod<Object>(object, 'defineProperty', [
+      target,
+      property,
+      js.jsify({'value': value, 'configurable': true}),
+    ]);
+  };
 }
