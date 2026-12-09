@@ -237,6 +237,11 @@ iOS
 
 `BatteryEvent`
 
+Web uses [`Navigator.getBattery()`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/getBattery)
+in supporting browsers in a secure context. A permissions policy may block
+this feature. `currentBattery()` throws `UnsupportedError` when unavailable. A
+browser may report a full, connected battery when it cannot expose real readings.
+
 Windows reads battery state with `GetSystemPowerStatus` and listens for
 [power broadcasts](https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast-messages).
 A system without a readable battery reports level `-1` and state `unknown`.
@@ -379,7 +384,7 @@ Apple
 | Method | Android | iOS | macOS | Windows | Linux | Web |
 | --- | --- | --- | --- | --- | --- | --- |
 | `currentNetwork()` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `currentBattery()` | Yes | Yes | Yes | Yes | No | No |
+| `currentBattery()` | Yes | Yes | Yes | Yes | No | Browser-dependent |
 | `currentOrientation()` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `currentScreenBrightness()` | Yes | Yes | No | No | No | No |
 | `currentThermal()` | Android 10+ | Yes | Yes | No | No | No |
@@ -392,7 +397,7 @@ Apple
 | `LifecycleEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `NetworkEvent` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `MemoryEvent` | Yes | Yes | In progress | Yes | GLib 2.64+ | In progress |
-| `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
+| `BatteryEvent` | Yes | Yes | Yes | Yes | In progress | Browser-dependent |
 | `OrientationEvent` | Yes | Yes | Yes | Yes | GTK 3.22+ | Browser-dependent |
 | `TimeEvent` | Yes | Yes | Yes | Yes | In progress | In progress |
 | `ScreenEvent` | Yes | Partial | Partial | Partial | In progress | In progress |

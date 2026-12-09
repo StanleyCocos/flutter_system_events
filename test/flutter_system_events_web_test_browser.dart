@@ -1,6 +1,8 @@
+import 'dart:async';
 // ignore: deprecated_member_use
 import 'dart:html' as html;
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_system_events/flutter_system_events_platform_interface.dart';
@@ -30,6 +32,17 @@ external void _defineProperty(
 
 @JS('Reflect.deleteProperty')
 external bool _deleteProperty(JSObject target, String property);
+
+@JS('EventTarget')
+extension type _BrowserEventTarget._(JSObject _) implements JSObject {
+  external _BrowserEventTarget();
+  external bool dispatchEvent(_BrowserEvent event);
+}
+
+@JS('Event')
+extension type _BrowserEvent._(JSObject _) implements JSObject {
+  external _BrowserEvent(String type);
+}
 
 void main() {
   test(
@@ -144,6 +157,118 @@ void main() {
     );
   });
 
+  test(
+    'battery queries and events report distinct browser snapshots',
+    () async {
+      final platform = FlutterSystemEventsWeb();
+      final events = <SystemEvent>[];
+      addTearDown(platform.dispose);
+      addTearDown(platform.events.listen(events.add).cancel);
+      final manager = _BrowserEventTarget()
+        ..setProperty('level'.toJS, 0.42.toJS)
+        ..setProperty('charging'.toJS, false.toJS);
+      final getBattery = _overrideBrowserJsProperty(_navigator, 'getBattery');
+      getBattery(() => Future<JSObject>.value(manager).toJS);
+
+      final initial = await platform.currentBattery();
+      expect(
+        (initial.level, initial.charging, initial.state),
+        (42, false, BatteryState.discharging),
+      );
+      await platform.initialize(
+        config: const SystemEventsConfig(battery: BatteryConfig()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isEmpty);
+
+      manager
+        ..setProperty('charging'.toJS, true.toJS)
+        ..dispatchEvent(_BrowserEvent('chargingchange'))
+        ..dispatchEvent(_BrowserEvent('levelchange'))
+        ..setProperty('level'.toJS, 1.toJS)
+        ..dispatchEvent(_BrowserEvent('levelchange'));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        events.whereType<BatteryEvent>().map(
+          (event) => (event.level, event.charging, event.state),
+        ),
+        [(42, true, BatteryState.charging), (100, true, BatteryState.full)],
+      );
+
+      await platform.initialize(config: const SystemEventsConfig());
+      manager
+        ..setProperty('charging'.toJS, false.toJS)
+        ..dispatchEvent(_BrowserEvent('chargingchange'));
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(2));
+      expect((await platform.currentBattery()).state, BatteryState.discharging);
+    },
+  );
+
+  test(
+    'battery is unsupported when absent or rejected by browser policy',
+    () async {
+      final platform = FlutterSystemEventsWeb();
+      addTearDown(platform.dispose);
+      final setSecureContext = _overrideBrowserProperty(
+        _window,
+        'isSecureContext',
+      );
+      final getBattery = _overrideBrowserJsProperty(_navigator, 'getBattery');
+      getBattery(null);
+      await expectLater(platform.currentBattery(), throwsUnsupportedError);
+      await platform.initialize(
+        config: const SystemEventsConfig(battery: BatteryConfig()),
+      );
+
+      var requests = 0;
+      getBattery(() {
+        requests++;
+        return Future<JSObject>.error(
+          StateError('Permissions policy blocked access'),
+        ).toJS;
+      });
+      setSecureContext(false);
+      await expectLater(platform.currentBattery(), throwsUnsupportedError);
+      expect(requests, 0);
+      setSecureContext(true);
+      await expectLater(platform.currentBattery(), throwsUnsupportedError);
+      expect(requests, 1);
+      await platform.initialize(
+        config: const SystemEventsConfig(battery: BatteryConfig()),
+      );
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
+  test('a pending battery lookup does not block or outlive disposal', () async {
+    final platform = FlutterSystemEventsWeb();
+    final events = <SystemEvent>[];
+    addTearDown(platform.dispose);
+    addTearDown(platform.events.listen(events.add).cancel);
+    final manager = _BrowserEventTarget()
+      ..setProperty('level'.toJS, 0.5.toJS)
+      ..setProperty('charging'.toJS, true.toJS);
+    final pending = Completer<JSObject>();
+    final called = Completer<void>();
+    _overrideBrowserJsProperty(_navigator, 'getBattery')(() {
+      called.complete();
+      return pending.future.toJS;
+    });
+    await platform.initialize(
+      config: const SystemEventsConfig(battery: BatteryConfig()),
+    );
+    expect(called.isCompleted, isTrue);
+    await platform.dispose();
+    pending.complete(manager);
+    await Future<void>.delayed(Duration.zero);
+    manager
+      ..setProperty('level'.toJS, 0.25.toJS)
+      ..dispatchEvent(_BrowserEvent('levelchange'));
+    await Future<void>.delayed(Duration.zero);
+    expect(events, isEmpty);
+  });
+
   test('initialization can replace and dispose browser listeners', () async {
     final platform = FlutterSystemEventsWeb();
     final events = <SystemEvent>[];
@@ -236,6 +361,19 @@ void Function(Object?) _overrideBrowserProperty(
   JSObject target,
   String property,
 ) {
+  final set = _overrideJsValue(target, property);
+  return (value) => set(value.jsify());
+}
+
+void Function(JSPromise<JSObject> Function()?) _overrideBrowserJsProperty(
+  JSObject target,
+  String property,
+) {
+  final set = _overrideJsValue(target, property);
+  return (value) => set(value?.toJS);
+}
+
+void Function(JSAny?) _overrideJsValue(JSObject target, String property) {
   final descriptor = _getOwnPropertyDescriptor(target, property);
   addTearDown(() {
     if (descriptor == null) {
@@ -248,7 +386,9 @@ void Function(Object?) _overrideBrowserProperty(
     _defineProperty(
       target,
       property,
-      {'value': value, 'configurable': true}.jsify() as JSObject,
+      JSObject()
+        ..setProperty('value'.toJS, value)
+        ..setProperty('configurable'.toJS, true.toJS),
     );
   };
 }

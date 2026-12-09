@@ -1,6 +1,8 @@
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'dart:html' as html;
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 
@@ -16,6 +18,8 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   var _keyboardVisible = false;
   _NetworkSnapshot? _lastNetworkSnapshot;
   double? _viewportHeight;
+  var _listenerGeneration = 0;
+  void Function()? _stopBattery;
 
   static void registerWith(Registrar registrar) {
     FlutterSystemEventsPlatform.instance = FlutterSystemEventsWeb();
@@ -25,7 +29,10 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   Future<void> initialize({
     SystemEventsConfig config = const SystemEventsConfig.defaults(),
   }) async {
-    await dispose();
+    final disposal = dispose();
+    final generation = _listenerGeneration;
+    await disposal;
+    if (generation != _listenerGeneration) return;
 
     if (config.keyboard != null) {
       _viewportHeight = html.window.innerHeight?.toDouble();
@@ -70,17 +77,24 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
         );
       }
     }
+    if (config.battery != null) {
+      unawaited(_observeBattery(generation));
+    }
   }
 
   @override
   Future<void> dispose() async {
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
-    }
+    _listenerGeneration++;
+    final subscriptions = _subscriptions.toList();
     _subscriptions.clear();
+    _stopBattery?.call();
+    _stopBattery = null;
     _keyboardVisible = false;
     _lastNetworkSnapshot = null;
     _viewportHeight = null;
+    await Future.wait(
+      subscriptions.map((subscription) => subscription.cancel()),
+    );
   }
 
   @override
@@ -89,6 +103,11 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
   @override
   Future<NetworkEvent> currentNetwork() async {
     return _networkEvent();
+  }
+
+  @override
+  Future<BatteryEvent> currentBattery() async {
+    return _batteryEvent(await _readBattery());
   }
 
   @override
@@ -166,6 +185,82 @@ class FlutterSystemEventsWeb extends FlutterSystemEventsPlatform {
       _ => ScreenOrientation.unknown,
     };
   }
+
+  Future<void> _observeBattery(int generation) async {
+    final _BatteryManager manager;
+    try {
+      manager = await _readBattery();
+    } on UnsupportedError {
+      return;
+    }
+    if (generation != _listenerGeneration) return;
+
+    var previous = _batteryEvent(manager);
+    final onChange = (() {
+      final event = _batteryEvent(manager);
+      if (event.level == previous.level && event.state == previous.state)
+        return;
+      previous = event;
+      _controller.add(event);
+    }).toJS;
+    manager
+      ..addEventListener('chargingchange', onChange)
+      ..addEventListener('levelchange', onChange);
+    _stopBattery = () {
+      manager
+        ..removeEventListener('chargingchange', onChange)
+        ..removeEventListener('levelchange', onChange);
+    };
+  }
+
+  Future<_BatteryManager> _readBattery() async {
+    if (_isSecureContext != true ||
+        _batteryNavigator['getBattery']?.typeofEquals('function') != true) {
+      throw UnsupportedError('The Battery Status API is unavailable.');
+    }
+    try {
+      return await _batteryNavigator.getBattery().toDart;
+    } on Object {
+      throw UnsupportedError(
+        'The browser did not grant access to battery status.',
+      );
+    }
+  }
+
+  BatteryEvent _batteryEvent(_BatteryManager manager) {
+    final level = manager.level;
+    final charging = manager.charging;
+    final state = switch (charging) {
+      true when level == 1 => BatteryState.full,
+      true => BatteryState.charging,
+      false => BatteryState.discharging,
+      null => BatteryState.unknown,
+    };
+    return BatteryEvent(
+      level: level != null && level >= 0 && level <= 1
+          ? (level * 100).round()
+          : -1,
+      charging: charging == true,
+      state: state,
+    );
+  }
+}
+
+@JS('isSecureContext')
+external bool? get _isSecureContext;
+
+@JS('navigator')
+external _BatteryNavigator get _batteryNavigator;
+
+extension type _BatteryNavigator(JSObject _) implements JSObject {
+  external JSPromise<_BatteryManager> getBattery();
+}
+
+extension type _BatteryManager(JSObject _) implements JSObject {
+  external double? get level;
+  external bool? get charging;
+  external void addEventListener(String type, JSFunction callback);
+  external void removeEventListener(String type, JSFunction callback);
 }
 
 final class _NetworkSnapshot {
